@@ -1,0 +1,1973 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>LEDBeats</title>
+<link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+:root {
+  --border: rgba(255,255,255,0.1);
+  --dim:    rgba(255,255,255,0.35);
+  --red:    #ff2020;
+  --blue:   #1a8fff;
+  --green:  #00ff6a;
+  --purple: #cc44ff;
+  --font: 'Geist Mono', monospace;
+}
+html, body { background: #000; color: #fff; font-family: var(--font); min-height: 100vh; font-size: 13px; letter-spacing: 0.02em; -webkit-font-smoothing: antialiased; }
+body::after { content:''; position:fixed; inset:0; pointer-events:none; z-index:1000; background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(255,255,255,0.012) 2px,rgba(255,255,255,0.012) 4px); }
+.app { max-width: 980px; margin: 0 auto; padding: 40px 24px 80px; }
+
+header { display:flex; align-items:flex-end; justify-content:space-between; margin-bottom:48px; padding-bottom:20px; border-bottom:1px solid var(--border); }
+.wordmark { font-size:32px; font-weight:700; letter-spacing:-0.04em; }
+.tagline  { font-size:10px; color:var(--dim); letter-spacing:0.2em; text-transform:uppercase; margin-top:6px; }
+.conn-pill { display:flex; align-items:center; gap:8px; font-size:11px; color:var(--dim); letter-spacing:0.1em; text-transform:uppercase; }
+.conn-dot { width:7px; height:7px; border-radius:50%; background:rgba(255,255,255,0.12); border:1px solid rgba(255,255,255,0.2); transition:all 0.3s; }
+.conn-dot.connected  { background:var(--green); box-shadow:0 0 12px var(--green); }
+.conn-dot.connecting { background:#ffe500; animation:blink 0.8s infinite; }
+.conn-dot.error      { background:var(--red); }
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.2} }
+
+.grid { display:grid; grid-template-columns:290px 1fr; gap:2px; }
+.left, .right { display:flex; flex-direction:column; gap:2px; }
+.panel { border:1px solid var(--border); padding:20px; background:#000; }
+.lbl { font-size:9px; font-weight:500; letter-spacing:0.25em; text-transform:uppercase; color:var(--dim); margin-bottom:14px; }
+
+button { font-family:var(--font); font-size:11px; font-weight:600; letter-spacing:0.12em; text-transform:uppercase; cursor:pointer; border:1px solid var(--border); background:transparent; color:#fff; padding:10px 16px; transition:all 0.12s; width:100%; }
+button:hover:not(:disabled) { background:#fff; color:#000; border-color:#fff; }
+button:disabled { opacity:0.2; cursor:not-allowed; }
+.btn-start { border-color:var(--green); color:var(--green); }
+.btn-start:hover:not(:disabled) { background:var(--green); color:#000; }
+.btn-stop  { border-color:var(--red); color:var(--red); }
+.btn-stop:hover:not(:disabled)  { background:var(--red); color:#fff; }
+.btn-demo  { border-color:rgba(204,68,255,0.5); color:var(--purple); margin-top:8px; }
+.btn-demo:hover:not(:disabled)  { background:var(--purple); color:#000; }
+.btn-row { display:flex; gap:8px; }
+.btn-row button { flex:1; }
+
+.file-zone { border:1px dashed var(--border); padding:16px; text-align:center; cursor:pointer; position:relative; margin-bottom:8px; transition:border-color 0.15s; }
+.file-zone:hover { border-color:rgba(255,255,255,0.3); }
+.file-zone.has-file { border-color:var(--green); border-style:solid; }
+.file-zone input { position:absolute; inset:0; opacity:0; cursor:pointer; }
+.fz-txt  { font-size:10px; color:var(--dim); letter-spacing:0.1em; }
+.fz-name { font-size:10px; color:var(--green); margin-top:4px; }
+
+.status { font-size:10px; color:var(--dim); line-height:1.6; padding:8px 0; border-top:1px solid var(--border); margin-top:8px; }
+.status.ok   { color:var(--green); }
+.status.err  { color:var(--red); }
+.status.warn { color:#ffe500; }
+
+.viz-wrap { position:relative; height:160px; background:#000; overflow:hidden; }
+#vizCanvas { display:block; width:100%; height:100%; }
+.viz-idle { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:9px; letter-spacing:0.3em; text-transform:uppercase; color:rgba(255,255,255,0.15); }
+
+/* ── LEGEND CARDS ───────────────────────────────────────────────────────────── */
+.legend { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; }
+.legend-card { border:1px solid var(--border); padding:14px 12px; display:flex; flex-direction:column; gap:10px; position:relative; overflow:hidden; transition:border-color 0.15s; }
+.legend-card.active-red    { border-color:rgba(255,32,32,0.6);   box-shadow:inset 0 0 20px rgba(255,32,32,0.06); }
+.legend-card.active-blue   { border-color:rgba(26,143,255,0.6);  box-shadow:inset 0 0 20px rgba(26,143,255,0.06); }
+.legend-card.active-green  { border-color:rgba(0,255,106,0.6);   box-shadow:inset 0 0 20px rgba(0,255,106,0.06); }
+.legend-card.active-purple { border-color:rgba(204,68,255,0.6);  box-shadow:inset 0 0 20px rgba(204,68,255,0.06); }
+
+.led-orb { width:36px; height:36px; border-radius:50%; background:#0a0a0a; border:1px solid rgba(255,255,255,0.08); transition:background 0.05s, box-shadow 0.05s; position:relative; flex-shrink:0; }
+.led-orb::after { content:''; position:absolute; top:18%; left:18%; width:28%; height:28%; background:rgba(255,255,255,0.25); border-radius:50%; filter:blur(1.5px); }
+
+.card-top { display:flex; align-items:center; gap:10px; }
+.card-meta { display:flex; flex-direction:column; gap:3px; }
+.card-color { font-size:11px; font-weight:600; letter-spacing:0.08em; text-transform:uppercase; }
+.card-name  { font-size:9px; color:var(--dim); letter-spacing:0.1em; text-transform:uppercase; }
+.card-desc  { font-size:9px; color:rgba(255,255,255,0.4); line-height:1.65; }
+.card-effect { font-size:8px; letter-spacing:0.18em; text-transform:uppercase; padding:3px 7px; border:1px solid; display:inline-block; }
+
+/* ── METERS ─────────────────────────────────────────────────────────────────── */
+.meters { display:flex; flex-direction:column; gap:10px; }
+.meter-row { display:grid; grid-template-columns:90px 1fr 32px; align-items:center; gap:10px; }
+.m-lbl { font-size:9px; letter-spacing:0.1em; text-transform:uppercase; color:var(--dim); }
+.m-track { height:2px; background:rgba(255,255,255,0.07); overflow:hidden; }
+.m-bar { height:100%; width:0%; transition:width 0.04s; }
+.m-bar.ch-red    { background:var(--red); }
+.m-bar.ch-blue   { background:var(--blue); }
+.m-bar.ch-green  { background:var(--green); }
+.m-bar.ch-purple { background:var(--purple); }
+.m-num { font-size:10px; color:var(--dim); text-align:right; }
+
+/* ── SLIDERS ────────────────────────────────────────────────────────────────── */
+.sliders { display:flex; flex-direction:column; gap:12px; }
+.slider-row { display:grid; grid-template-columns:72px 1fr 36px; align-items:center; gap:10px; }
+.s-lbl { font-size:9px; letter-spacing:0.1em; text-transform:uppercase; color:var(--dim); }
+input[type="range"] { -webkit-appearance:none; appearance:none; height:2px; background:rgba(255,255,255,0.15); outline:none; cursor:pointer; }
+input[type="range"]::-webkit-slider-thumb { -webkit-appearance:none; width:11px; height:11px; border-radius:50%; background:#fff; cursor:pointer; }
+.s-val { font-size:10px; color:var(--dim); text-align:right; }
+
+.log { height:80px; overflow-y:auto; font-size:9px; color:rgba(255,255,255,0.22); line-height:1.9; scrollbar-width:none; }
+.log::-webkit-scrollbar { display:none; }
+.log .ok   { color:var(--green); }
+.log .err  { color:var(--red); }
+.log .warn { color:#ffe500; }
+.log .info { color:rgba(255,255,255,0.45); }
+
+.tag { font-size:8px; letter-spacing:0.12em; text-transform:uppercase; padding:3px 7px; border:1px solid rgba(255,255,255,0.12); color:rgba(255,255,255,0.4); }
+.tag.highlight { border-color:rgba(255,255,255,0.3); color:#fff; }
+
+audio { width:100%; height:28px; margin-top:10px; filter:invert(1); opacity:0.6; }
+
+#playlistBox { scrollbar-width:thin; }
+#playlistBox::-webkit-scrollbar { width:3px; }
+#playlistBox::-webkit-scrollbar-thumb { background:rgba(255,255,255,0.15); }
+.pl-item { display:flex; align-items:center; gap:8px; padding:7px 10px; cursor:pointer; font-size:10px; color:var(--dim); border-bottom:1px solid rgba(255,255,255,0.04); white-space:nowrap; overflow:hidden; transition:background 0.1s, color 0.1s; }
+.pl-item:hover { background:rgba(255,255,255,0.05); color:#fff; }
+.pl-item.active { background:rgba(255,255,255,0.07); color:#fff; }
+.pl-item.active .pl-num { color:var(--green); }
+.pl-num { font-size:9px; color:rgba(255,255,255,0.2); min-width:20px; text-align:right; flex-shrink:0; }
+.pl-title { overflow:hidden; text-overflow:ellipsis; }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header>
+    <div>
+      <div class="wordmark">LEDBeats</div>
+      <div class="tagline">Music-Reactive LED Controller</div>
+    </div>
+    <div class="conn-pill">
+      <div class="conn-dot" id="connDot"></div>
+      <span id="connText">No Arduino</span>
+    </div>
+  </header>
+
+  <div class="grid">
+    <div class="left">
+
+      <div class="panel">
+        <div class="lbl">Arduino</div>
+        <button id="connectBtn" onclick="connectArduino()" style="margin-bottom:8px;">Connect Arduino</button>
+        <button id="disconnectBtn" onclick="disconnectArduino()" style="display:none;border-color:var(--red);color:var(--red);margin-bottom:8px;">Disconnect</button>
+        <div class="status" id="serialStatus">Open Chrome/Edge → connect your Arduino.</div>
+      </div>
+
+      <div class="panel">
+        <div class="lbl">Playlist</div>
+        <div class="file-zone" id="fileZone">
+          <input type="file" id="audioFile" accept="audio/*" multiple webkitdirectory mozdirectory onchange="onFilesSelected(event)" />
+          <div class="fz-txt">SELECT EDM MUSIC FOLDER</div>
+          <div class="fz-name" id="fileCount"></div>
+        </div>
+
+        <div id="nowPlaying" style="display:none;margin-bottom:10px;">
+          <div style="font-size:9px;letter-spacing:0.2em;text-transform:uppercase;color:var(--dim);margin-bottom:8px;">Now Playing</div>
+          <div id="trackName" style="font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:4px;"></div>
+          <div id="trackIndex" style="font-size:9px;color:var(--dim);margin-bottom:10px;"></div>
+
+          <!-- Subgenre card -->
+          <div id="subgenreCard" style="border:1px solid var(--border);padding:12px;background:rgba(255,255,255,0.02);">
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
+              <div id="subgenreDot" style="width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,0.15);flex-shrink:0;transition:background 0.4s,box-shadow 0.4s;"></div>
+              <div id="subgenreLabel" style="font-size:10px;font-weight:600;letter-spacing:0.15em;text-transform:uppercase;color:rgba(255,255,255,0.3);">Detecting subgenre…</div>
+            </div>
+            <div id="subgenreDesc" style="font-size:9px;color:rgba(255,255,255,0.35);line-height:1.7;">Analyzing BPM, kick pattern, and frequency balance…</div>
+            <div id="subgenreTags" style="display:flex;flex-wrap:wrap;gap:4px;margin-top:8px;"></div>
+          </div>
+        </div>
+
+        <div id="playlistBox" style="display:none;max-height:120px;overflow-y:auto;margin-bottom:10px;border:1px solid var(--border);"></div>
+        <div class="btn-row" style="margin-bottom:0;">
+          <button id="prevBtn" onclick="prevTrack()" disabled>⏮ Prev</button>
+          <button id="nextBtn" onclick="nextTrack()" disabled>Next ⏭</button>
+        </div>
+        <div class="status" id="sourceStatus">Select your EDM music folder above.</div>
+        <audio id="audioEl" controls></audio>
+
+
+      </div>
+
+      <div class="panel">
+        <div class="lbl">Playback</div>
+        <div class="btn-row" style="margin-bottom:8px;">
+          <button class="btn-start" id="startBtn" onclick="startAnalysis()" disabled>▶ Start</button>
+          <button class="btn-stop"  id="stopBtn"  onclick="stopAnalysis()"  disabled>■ Stop</button>
+        </div>
+        <button onclick="testAllLEDs()" style="border-color:rgba(255,255,0,0.4);color:#ffe500;font-size:10px;">⚡ Test All LEDs</button>
+      </div>
+
+      <div class="panel">
+        <div class="lbl">Log</div>
+        <div class="log" id="logEl"></div>
+      </div>
+
+    </div>
+
+    <div class="right">
+
+      <!-- Visualizer -->
+      <div class="panel" style="padding:0;">
+        <div class="viz-wrap">
+          <canvas id="vizCanvas"></canvas>
+          <div class="viz-idle" id="vizIdle">Waiting for audio signal</div>
+        </div>
+      </div>
+
+      <!-- LEGEND — what each light means -->
+      <div class="panel">
+        <div class="lbl">What Each Light Means</div>
+        <div class="legend">
+
+          <div class="legend-card" id="cardRed">
+            <div class="card-top">
+              <div class="led-orb" id="orbRed"></div>
+              <div class="card-meta">
+                <div class="card-color" style="color:var(--red);">Red</div>
+                <div class="card-name">Bass Drum</div>
+              </div>
+            </div>
+            <div class="card-desc">Strobes on every kick hit. Completely off between strikes — the raw pulse of the beat you feel in your chest.</div>
+            <div class="card-effect" style="color:var(--red);border-color:rgba(255,32,32,0.35);">⚡ Strobe</div>
+          </div>
+
+          <div class="legend-card" id="cardBlue">
+            <div class="card-top">
+              <div class="led-orb" id="orbBlue"></div>
+              <div class="card-meta">
+                <div class="card-color" style="color:var(--blue);">Blue</div>
+                <div class="card-name">Melody / Synths</div>
+              </div>
+            </div>
+            <div class="card-desc">Glows with the synth leads, pads and chords. Swells in when the melody enters, fades between phrases. Dips on the kick so red pops through.</div>
+            <div class="card-effect" style="color:var(--blue);border-color:rgba(26,143,255,0.35);">〜 Glow + Fade</div>
+          </div>
+
+          <div class="legend-card" id="cardGreen">
+            <div class="card-top">
+              <div class="led-orb" id="orbGreen"></div>
+              <div class="card-meta">
+                <div class="card-color" style="color:var(--green);">Green</div>
+                <div class="card-name">Hi-Hats & Claps</div>
+              </div>
+            </div>
+            <div class="card-desc">Flickers on every hi-hat and clap hit — the off-beat percussion that creates groove and energy. Faster flickering = busier groove.</div>
+            <div class="card-effect" style="color:var(--green);border-color:rgba(0,255,106,0.35);">✦ Flicker</div>
+          </div>
+
+          <div class="legend-card" id="cardPurple">
+            <div class="card-top">
+              <div class="led-orb" id="orbPurple"></div>
+              <div class="card-meta">
+                <div class="card-color" style="color:var(--purple);">Purple</div>
+                <div class="card-name">Build-Up & Drop</div>
+              </div>
+            </div>
+            <div class="card-desc">Dark during the verse. Charges up through the build as risers sweep higher. Explodes at the drop, then slowly fades — tension and release.</div>
+            <div class="card-effect" style="color:var(--purple);border-color:rgba(204,68,255,0.35);">↑ Build → Flash</div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- Live meters -->
+      <div class="panel">
+        <div class="lbl">Live Levels</div>
+        <div class="meters">
+          <div class="meter-row">
+            <span class="m-lbl" style="color:var(--red);">Red / Kick</span>
+            <div class="m-track"><div class="m-bar ch-red"    id="mRed"></div></div>
+            <span class="m-num" id="nRed">0</span>
+          </div>
+          <div class="meter-row">
+            <span class="m-lbl" style="color:var(--blue);">Blue / Melody</span>
+            <div class="m-track"><div class="m-bar ch-blue"   id="mBlue"></div></div>
+            <span class="m-num" id="nBlue">0</span>
+          </div>
+          <div class="meter-row">
+            <span class="m-lbl" style="color:var(--green);">Green / Hi-Hats</span>
+            <div class="m-track"><div class="m-bar ch-green"  id="mGreen"></div></div>
+            <span class="m-num" id="nGreen">0</span>
+          </div>
+          <div class="meter-row">
+            <span class="m-lbl" style="color:var(--purple);">Purple / Riser</span>
+            <div class="m-track"><div class="m-bar ch-purple" id="mPurple"></div></div>
+            <span class="m-num" id="nPurple">0</span>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+const S = {
+  port:null, writer:null,
+  audioCtx:null, analyser:null, source:null,
+  rafId:null, running:false, hasAudio:false,
+  lastBassEnergy:0, beatCooldown:0,
+};
+
+const $ = id => document.getElementById(id);
+
+// ── LOG ───────────────────────────────────────────────────────────────────────
+function log(msg, cls='') {
+  const d = document.createElement('div');
+  const t = new Date().toLocaleTimeString('en-US',{hour12:false});
+  if (cls) d.className = cls;
+  d.textContent = `${t}  ${msg}`;
+  $('logEl').appendChild(d);
+  $('logEl').scrollTop = 99999;
+  while ($('logEl').children.length > 80) $('logEl').removeChild($('logEl').firstChild);
+}
+
+// ── SERIAL ────────────────────────────────────────────────────────────────────
+function setConn(state, txt) { $('connDot').className='conn-dot '+state; $('connText').textContent=txt; }
+function setStatus(id, msg, cls='') { $(id).textContent=msg; $(id).className='status'+(cls?' '+cls:''); }
+
+async function connectArduino() {
+  if (!('serial' in navigator)) { setStatus('serialStatus','Web Serial not supported — use Chrome/Edge.','err'); return; }
+  setConn('connecting','Connecting…');
+  try {
+    const port = await navigator.serial.requestPort();
+    await port.open({ baudRate:115200 });
+    S.port=port; S.writer=port.writable.getWriter();
+    setConn('connected','Connected');
+    setStatus('serialStatus','✓ Arduino connected @ 115200 baud','ok');
+    log('Serial connected','ok');
+    $('connectBtn').style.display='none'; $('disconnectBtn').style.display='block';
+  } catch(e) {
+    setConn('error','Error');
+    setStatus('serialStatus',`Failed: ${e.message}`,'err');
+    log(`Serial: ${e.message}`,'err');
+    setConn('','No Arduino');
+  }
+}
+
+async function disconnectArduino() {
+  if (S.running) stopAnalysis();
+  await sendLEDs(0,0,0,0,0);
+  try { S.writer?.releaseLock(); await S.port?.close(); } catch(_) {}
+  S.port=null; S.writer=null;
+  setConn('','No Arduino'); setStatus('serialStatus','Disconnected.');
+  $('connectBtn').style.display='block'; $('disconnectBtn').style.display='none';
+  log('Disconnected.','warn');
+}
+
+// Protocol: L1<red>,L2<blue>,L3<green>,RR<rgbRed>,RB<rgbBlue>\n
+let debugThrottle = 0;
+async function sendLEDs(red, blue, green, rr, rb) {
+  if (!S.writer) return;
+  const c = v => Math.max(0,Math.min(255,Math.round(v||0)));
+  const line = `L1${c(red)},L2${c(blue)},L3${c(green)},RR${c(rr)},RB${c(rb)}\n`;
+  // Log every 60 frames (~1 sec) so we can see live values
+  if (++debugThrottle % 60 === 0) {
+    log(`→ ${line.trim()}`, 'info');
+  }
+  try { await S.writer.write(new TextEncoder().encode(line)); }
+  catch(e) { log(`Write: ${e.message}`,'err'); disconnectArduino(); }
+}
+
+// ── PLAYLIST ──────────────────────────────────────────────────────────────────
+let playlist=[], trackIndex=-1;
+const AUDIO_EXTS = /\.(mp3|mp4|m4a|wav|ogg|opus|flac|aac|webm)$/i;
+
+function onFilesSelected(ev) {
+  const raw = Array.from(ev.target.files)
+    .filter(f => AUDIO_EXTS.test(f.name))
+    .sort((a,b) => a.name.localeCompare(b.name,undefined,{numeric:true}));
+  if (!raw.length) { setStatus('sourceStatus','No audio files found.','err'); return; }
+  playlist.forEach(t => URL.revokeObjectURL(t.url));
+  playlist = raw.map(f => ({ name:f.name.replace(/\.[^.]+$/,''), url:URL.createObjectURL(f) }));
+  $('fileZone').classList.add('has-file');
+  $('fileCount').textContent = `${playlist.length} tracks loaded`;
+  log(`Playlist: ${playlist.length} tracks.`,'ok');
+  renderPlaylist(); loadTrack(0);
+}
+
+function renderPlaylist() {
+  const box = $('playlistBox');
+  box.innerHTML='';
+  playlist.forEach((t,i) => {
+    const row = document.createElement('div');
+    row.className = 'pl-item'+(i===trackIndex?' active':'');
+    row.innerHTML = `<span class="pl-num">${i+1}</span><span class="pl-title">${t.name}</span>`;
+    row.onclick = () => { loadTrack(i); if (S.running) playTrack(); };
+    box.appendChild(row);
+  });
+  box.style.display='block';
+}
+
+function loadTrack(i) {
+  if (i<0||i>=playlist.length) return;
+  trackIndex=i;
+  $('audioEl').src=playlist[i].url; $('audioEl').load();
+  $('nowPlaying').style.display='block';
+  $('trackName').textContent=playlist[i].name;
+  $('trackIndex').textContent=`${i+1} / ${playlist.length}`;
+  document.querySelectorAll('.pl-item').forEach((el,idx) => el.classList.toggle('active',idx===i));
+  const ae=$('playlistBox').children[i]; if (ae) ae.scrollIntoView({block:'nearest'});
+  S.hasAudio=true; $('startBtn').disabled=false;
+  $('prevBtn').disabled=playlist.length<2; $('nextBtn').disabled=playlist.length<2;
+  setStatus('sourceStatus',`✓ ${playlist[i].name}`,'ok');
+  log(`Track ${i+1}: ${playlist[i].name}`,'ok');
+  classifySubgenre(playlist[i].name);
+}
+
+function playTrack() { $('audioEl').play().catch(e=>log(`Play: ${e.message}`,'err')); }
+function nextTrack() { if (playlist.length) { loadTrack((trackIndex+1)%playlist.length); if (S.running) { playTrack(); } } }
+function prevTrack() { if (playlist.length) { loadTrack((trackIndex-1+playlist.length)%playlist.length); if (S.running) { playTrack(); } } }
+$('audioEl').addEventListener('ended', () => { if (playlist.length>1) nextTrack(); });
+
+// ── SUBGENRE SYSTEM ───────────────────────────────────────────────────────────
+
+// Which subgenre is currently playing — drives LED behavior
+let currentSubgenre = 'default';
+
+/*
+  LED PROFILES per subgenre — what each light does differently:
+
+  RED   = kick/bass drum (strobe)     — universal but speed/hardness varies
+  BLUE  = melody/synths               — glow style varies per genre
+  GREEN = hi-hats / percussion groove — flicker rate varies
+  PURPLE = build & drop               — tension arc varies
+
+  Profile params:
+    redCool     — kick cooldown frames (lower = faster kicks detected)
+    blueMode    — 'glow' | 'strobe' | 'wobble' | 'stab'
+    greenMode   — 'flicker' | 'pulse' | 'off' | 'slam'
+    purpleMode  — 'riser' | 'always' | 'wobble' | 'off'
+    blueGain    — melody sensitivity multiplier
+    greenGain   — hi-hat sensitivity multiplier
+    purpleGain  — drop sensitivity multiplier
+*/
+
+
+const SUBGENRE_PROFILES = {
+  // ── HOUSE ──────────────────────────────────────────────────────────────────
+  'progressive house': {
+    color:'#1a8fff', redCool:4,
+    blueMode:'glow',    blueGain:2.0,   // lush pads & leads glow smoothly
+    greenMode:'flicker', greenGain:2.2, // tight hi-hats on 8ths
+    purpleMode:'riser',  purpleGain:2.0 // long 8-bar build then drop
+  },
+  'deep house': {
+    color:'#00ff6a', redCool:5,
+    blueMode:'glow',    blueGain:1.6,   // warm chords, very smooth
+    greenMode:'flicker', greenGain:1.5, // sparse, laid-back hats
+    purpleMode:'off',    purpleGain:0   // no dramatic drops
+  },
+  'tech house': {
+    color:'#ffe500', redCool:3,
+    blueMode:'stab',    blueGain:2.2,   // percussive synth stabs
+    greenMode:'flicker', greenGain:3.0, // dense, driving hi-hats
+    purpleMode:'off',    purpleGain:0   // groove-driven, no big builds
+  },
+  'electro house': {
+    color:'#ff6a00', redCool:3,
+    blueMode:'stab',    blueGain:2.8,   // aggressive synth stabs
+    greenMode:'slam',   greenGain:3.2,  // punchy claps on 2 & 4
+    purpleMode:'riser', purpleGain:2.5  // big drops
+  },
+  // ── TECHNO ─────────────────────────────────────────────────────────────────
+  'melodic techno': {
+    color:'#cc44ff', redCool:3,
+    blueMode:'glow',    blueGain:1.8,   // atmospheric pads & arpeggios
+    greenMode:'flicker', greenGain:2.0, // steady 16th-note hi-hats
+    purpleMode:'always', purpleGain:1.5 // always some purple tension
+  },
+  'techno': {
+    color:'#9900ff', redCool:3,
+    blueMode:'stab',    blueGain:1.4,   // minimal dark stabs
+    greenMode:'flicker', greenGain:2.5, // driving industrial hats
+    purpleMode:'always', purpleGain:1.2 // constant dark tension
+  },
+  // ── TRANCE ─────────────────────────────────────────────────────────────────
+  'trance': {
+    color:'#00cfff', redCool:4,
+    blueMode:'glow',    blueGain:2.5,   // euphoric supersaw leads
+    greenMode:'flicker', greenGain:2.0, // driving 16ths
+    purpleMode:'riser',  purpleGain:2.8 // classic 32-bar builds
+  },
+  'uplifting trance': {
+    color:'#ffffff', redCool:4,
+    blueMode:'glow',    blueGain:3.0,   // massive emotional leads
+    greenMode:'flicker', greenGain:2.2,
+    purpleMode:'riser',  purpleGain:3.5 // longest, most dramatic builds
+  },
+  'psytrance': {
+    color:'#ff44cc', redCool:2,
+    blueMode:'wobble',  blueGain:2.5,   // psychedelic acid wobbles
+    greenMode:'flicker', greenGain:3.5, // ultra-rapid 16th hi-hats (145bpm)
+    purpleMode:'always', purpleGain:2.0 // always building tension
+  },
+  // ── DUBSTEP ────────────────────────────────────────────────────────────────
+  'dubstep': {
+    color:'#ff2020', redCool:5,
+    blueMode:'wobble',  blueGain:3.5,   // the iconic bass wobble — slow LFO
+    greenMode:'slam',   greenGain:3.0,  // heavy snares on 2 & 4
+    purpleMode:'riser', purpleGain:3.0  // half-time drop
+  },
+  'riddim': {
+    color:'#ff0055', redCool:5,
+    blueMode:'wobble',  blueGain:4.0,   // aggressive repeating wobble
+    greenMode:'slam',   greenGain:2.5,  // minimal, punchy snares
+    purpleMode:'riser', purpleGain:2.5
+  },
+  // ── DRUM AND BASS ──────────────────────────────────────────────────────────
+  'drum & bass': {
+    color:'#ff8c00', redCool:1,         // VERY fast kicks at 170bpm
+    blueMode:'glow',    blueGain:1.8,   // rolling amen breaks + pads
+    greenMode:'flicker', greenGain:4.0, // ultra-fast snare rolls
+    purpleMode:'riser',  purpleGain:2.0
+  },
+  'dnb': {
+    color:'#ff8c00', redCool:1,
+    blueMode:'glow',    blueGain:1.8,
+    greenMode:'flicker', greenGain:4.0,
+    purpleMode:'riser',  purpleGain:2.0
+  },
+  // ── TRAP ───────────────────────────────────────────────────────────────────
+  'trap': {
+    color:'#44ffaa', redCool:6,         // slow 808 kicks
+    blueMode:'glow',    blueGain:2.2,   // dark atmospheric pads
+    greenMode:'flicker', greenGain:5.0, // rapid hi-hat triplets (the trap signature)
+    purpleMode:'off',    purpleGain:0
+  },
+  // ── HARDSTYLE ──────────────────────────────────────────────────────────────
+  'hardstyle': {
+    color:'#ff3300', redCool:3,
+    blueMode:'stab',    blueGain:2.8,   // hard euphoric leads
+    greenMode:'slam',   greenGain:2.5,  // reverse bass slam on off-beat
+    purpleMode:'riser', purpleGain:3.0  // anthem-style builds
+  },
+  // ── FALLBACK ───────────────────────────────────────────────────────────────
+  'default': {
+    color:'rgba(255,255,255,0.4)', redCool:4,
+    blueMode:'glow',    blueGain:2.0,
+    greenMode:'flicker', greenGain:2.5,
+    purpleMode:'riser',  purpleGain:2.0
+  }
+};
+
+function getProfile() {
+  const l = currentSubgenre.toLowerCase();
+  for (const key of Object.keys(SUBGENRE_PROFILES)) {
+    if (key !== 'default' && l.includes(key)) return SUBGENRE_PROFILES[key];
+  }
+  return SUBGENRE_PROFILES['default'];
+}
+
+const SUBGENRE_COLORS = Object.fromEntries(
+  Object.entries(SUBGENRE_PROFILES).map(([k,v]) => [k, v.color])
+);
+
+function getSubgenreColor(label) {
+  const l = label.toLowerCase();
+  for (const [key, color] of Object.entries(SUBGENRE_COLORS)) {
+    if (l.includes(key)) return color;
+  }
+  return SUBGENRE_COLORS.default;
+}
+
+// ── EDM SUBGENRE CLASSIFIER ───────────────────────────────────────────────────
+// Strategy: decode the full audio file offline → run autocorrelation BPM
+// detection → extract 5 spectral features → score every genre candidate
+// against a model derived from RateYourMusic descriptors.
+//
+// Key insight: instead of AND-gating conditions (which causes everything to
+// fall through), every genre gets a SCORE and the highest scorer wins.
+// Each genre defines expected ranges; closeness to those ranges adds points.
+//
+// RateYourMusic genre descriptors used (rateyourmusic.com/genres/):
+//  Drum & Bass      160–180 BPM  breakbeats, rolling bass, high energy
+//  Hardstyle        148–158 BPM  hard kick, reverse bass, distorted synths
+//  Psytrance        138–148 BPM  acid basslines, hypnotic 16th hi-hats, bright
+//  Uplifting Trance 136–144 BPM  anthemic soaring leads, highly melodic, bright
+//  Trance           128–142 BPM  supersaw leads, euphoric builds
+//  Dubstep          138–142 felt as 69–71 BPM half-time, heavy wubs, dark
+//  Riddim           140–150 felt as 70–75 BPM, minimal repeating patterns
+//  Techno           130–150 BPM  industrial, repetitive, dark, rhythm-focused
+//  Melodic Techno   122–135 BPM  dark pads, emotional arpeggios
+//  Tech House       124–130 BPM  percussive, minimal, hypnotic groove
+//  Electro House    126–132 BPM  aggressive stabs, festival energy, high rms
+//  Big Room House   126–132 BPM  massive drops, simple melodies
+//  Deep House       110–125 BPM  warm, soulful, mellow, lower energy
+//  Progressive House 122–132 BPM melodic builds, 4/4, balanced spectrum
+//  Trap              70–100 BPM  808s, triplet hi-hats, hip-hop influenced
+
+// ── STATE ─────────────────────────────────────────────────────────────────────
+let detectTimer   = null;
+let detectRunning = false;
+let currentBpm    = 0;
+let detectSamples = []; // kept for live LED loop compatibility
+
+// ── FILENAME HINTS ────────────────────────────────────────────────────────────
+const FILENAME_HINTS = [
+  { words: ['riddim'],                                               label: 'Riddim'            },
+  { words: ['brostep','dubstep','wub'],                             label: 'Dubstep'            },
+  { words: ['drum and bass','dnb','d&b','liquid dnb','neurofunk'],  label: 'Drum & Bass'        },
+  { words: ['hardstyle','hardcore','rawstyle','frenchcore'],        label: 'Hardstyle'          },
+  { words: ['psytrance','psy trance','goa'],                        label: 'Psytrance'          },
+  { words: ['uplifting trance','vocal trance','uplift'],            label: 'Uplifting Trance'   },
+  { words: ['trance'],                                              label: 'Trance'             },
+  { words: ['trap'],                                                label: 'Trap'               },
+  { words: ['midtempo','mid tempo'],                                label: 'Midtempo'           },
+  { words: ['melodic techno','melodic house'],                      label: 'Melodic Techno'     },
+  { words: ['tech house'],                                          label: 'Tech House'         },
+  { words: ['techno'],                                              label: 'Techno'             },
+  { words: ['big room','bigroom'],                                  label: 'Big Room House'     },
+  { words: ['electro house'],                                       label: 'Electro House'      },
+  { words: ['deep house','afro house'],                             label: 'Deep House'         },
+  { words: ['progressive house','prog house'],                      label: 'Progressive House'  },
+];
+
+function hintFromFilename(name) {
+  const n = name.toLowerCase();
+  for (const r of FILENAME_HINTS) for (const w of r.words) if (n.includes(w)) return r.label;
+  return null;
+}
+
+// ── ENTRY POINT ───────────────────────────────────────────────────────────────
+async function classifySubgenre(trackName) {
+  currentSubgenre = 'default';
+  if (detectTimer) { clearTimeout(detectTimer); detectTimer = null; }
+  detectRunning = false; detectSamples = []; currentBpm = 0;
+
+  $('subgenreLabel').textContent    = 'Analyzing…';
+  $('subgenreLabel').style.color    = 'rgba(255,255,255,0.3)';
+  $('subgenreDesc').textContent     = 'Decoding audio for BPM + spectral analysis…';
+  $('subgenreTags').innerHTML       = '';
+  $('subgenreDot').style.background = 'rgba(255,255,255,0.15)';
+  $('subgenreDot').style.boxShadow  = 'none';
+
+  const hint = hintFromFilename(trackName);
+  if (hint) {
+    $('subgenreLabel').textContent = hint;
+    $('subgenreLabel').style.color = getSubgenreColor(hint);
+    $('subgenreDesc').textContent  = 'Confirming with audio analysis…';
+    log(`Filename hint → ${hint}`, 'info');
+  }
+
+  // Start live sampling loop for LED reactivity (non-blocking)
+  startLiveSampling();
+
+  try { await analyzeAudioFile(hint); }
+  catch(e) {
+    log(`Analysis error: ${e.message}`, 'warn');
+    if (hint) showSubgenreResult({ subgenre: hint, bpm: 0, tags: ['filename hint'], source: 'filename' });
+    else showSubgenreResult({ subgenre: 'Progressive House', bpm: 0, tags: ['analysis failed'], source: 'fallback' });
+  }
+}
+
+// ── LIVE SAMPLING (for LED reactivity) ────────────────────────────────────────
+function startLiveSampling() {
+  detectRunning = true; detectSamples = [];
+  (function tick() {
+    if (!detectRunning || !S.analyser || !S.running) { if (detectRunning) setTimeout(tick,100); return; }
+    const N = S.analyser.frequencyBinCount;
+    const freq = new Uint8Array(N);
+    S.analyser.getByteFrequencyData(freq);
+    detectSamples.push(Array.from(freq));
+    setTimeout(tick, 50);
+  })();
+}
+
+// ── OFFLINE AUDIO ANALYSIS ────────────────────────────────────────────────────
+async function analyzeAudioFile(hint) {
+  const audioEl = $('audioEl');
+  if (!audioEl.src || audioEl.src === window.location.href) return;
+
+  const resp = await fetch(audioEl.src);
+  const buf  = await resp.arrayBuffer();
+
+  const tmpCtx  = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 22050 });
+  const decoded = await tmpCtx.decodeAudioData(buf);
+  await tmpCtx.close();
+
+  const sr      = decoded.sampleRate;          // 22050
+  const ch      = decoded.getChannelData(0);   // mono
+  const durSec  = decoded.duration;
+
+  const bpm      = detectBPM(ch, sr);
+  currentBpm     = bpm;
+  const spectral = extractSpectral(ch, sr);
+
+  log(`BPM=${bpm} centroid=${Math.round(spectral.centroid)}Hz low=${(spectral.lowFrac*100).toFixed(0)}% mid=${(spectral.midFrac*100).toFixed(0)}% hi=${(spectral.hiFrac*100).toFixed(0)}% rms=${spectral.rms.toFixed(3)}`, 'info');
+
+  const result = scoreGenres(bpm, spectral, durSec, hint);
+  showSubgenreResult(result);
+}
+
+// ── BPM DETECTION ─────────────────────────────────────────────────────────────
+// Onset-envelope autocorrelation — standard musicology approach.
+function detectBPM(samples, sr) {
+  // Build onset strength envelope at ~100fps
+  const HOP    = Math.floor(sr / 100);
+  const WIN    = HOP * 4;
+  const envLen = Math.floor((samples.length - WIN) / HOP);
+  const env    = new Float32Array(envLen);
+
+  let prevRMS = 0;
+  for (let i = 0; i < envLen; i++) {
+    let s = 0;
+    for (let j = 0; j < WIN; j++) s += samples[i*HOP+j] ** 2;
+    const rms = Math.sqrt(s / WIN);
+    env[i] = Math.max(0, rms - prevRMS);  // positive flux only
+    prevRMS = rms * 0.85;
+  }
+
+  // Autocorrelate envelope over a range of BPM lags
+  const fps    = sr / HOP;
+  const minLag = Math.round(fps * 60 / 200); // 200 BPM max
+  const maxLag = Math.round(fps * 60 / 60);  // 60 BPM min
+  let bestLag  = minLag, bestScore = -1;
+
+  for (let lag = minLag; lag <= maxLag; lag++) {
+    let score = 0;
+    const lim = envLen - lag;
+    for (let i = 0; i < lim; i++) score += env[i] * env[i + lag];
+    // Also check harmonics (2x, 0.5x) to prefer octave-correct tempo
+    let s2 = 0, s05 = 0;
+    const lag2 = lag * 2, laghalf = Math.round(lag / 2);
+    if (lag2 < envLen) { const l2 = envLen - lag2; for (let i=0;i<l2;i++) s2  += env[i]*env[i+lag2];  }
+    if (laghalf > 0)   { const lh = envLen - laghalf; for (let i=0;i<lh;i++) s05 += env[i]*env[i+laghalf]; }
+    const combined = score + s2 * 0.5 + s05 * 0.3;
+    if (combined > bestScore) { bestScore = combined; bestLag = lag; }
+  }
+
+  let bpm = (fps * 60) / bestLag;
+
+  // Normalize to most likely EDM range (100–200 BPM)
+  while (bpm < 100) bpm *= 2;
+  while (bpm > 200) bpm /= 2;
+
+  return Math.round(bpm);
+}
+
+// ── SPECTRAL FEATURE EXTRACTION ───────────────────────────────────────────────
+function extractSpectral(samples, sr) {
+  const FFT_N = 4096;
+  // Analyse a 20-second window from 25% into the track (skips intros)
+  const offset = Math.floor(samples.length * 0.25);
+  const winLen = Math.min(sr * 20, samples.length - offset);
+  const nFrames = Math.floor(winLen / FFT_N);
+  const mag = new Float32Array(FFT_N / 2);
+
+  for (let f = 0; f < nFrames; f++) {
+    const frame = new Float32Array(FFT_N);
+    for (let i = 0; i < FFT_N; i++) {
+      // Hann window
+      frame[i] = samples[offset + f*FFT_N + i] *
+                 0.5 * (1 - Math.cos(2 * Math.PI * i / (FFT_N - 1)));
+    }
+    const m = fftMag(frame);
+    for (let i = 0; i < mag.length; i++) mag[i] += m[i];
+  }
+  const nf = Math.max(nFrames, 1);
+  for (let i = 0; i < mag.length; i++) mag[i] /= nf;
+
+  const hzPerBin = (sr / 2) / (FFT_N / 2);
+  const bins = {
+    sub:   Math.floor(80   / hzPerBin),
+    bass:  Math.floor(300  / hzPerBin),
+    mid:   Math.floor(2000 / hzPerBin),
+    himid: Math.floor(6000 / hzPerBin),
+  };
+
+  let pSub=0, pBass=0, pMid=0, pHiMid=0, pHi=0, pTotal=0;
+  let centNum=0, centDen=0;
+  for (let i = 1; i < mag.length; i++) {
+    const p = mag[i] ** 2; pTotal += p;
+    const hz = i * hzPerBin;
+    centNum += hz * mag[i]; centDen += mag[i];
+    if      (i <= bins.sub)   pSub   += p;
+    else if (i <= bins.bass)  pBass  += p;
+    else if (i <= bins.mid)   pMid   += p;
+    else if (i <= bins.himid) pHiMid += p;
+    else                      pHi    += p;
+  }
+  const T = pTotal || 1;
+  const centroid = centDen > 0 ? centNum / centDen : 1500;
+
+  // RMS
+  let rmsSum = 0;
+  const rWin = samples.slice(offset, offset + winLen);
+  for (let i = 0; i < rWin.length; i++) rmsSum += rWin[i] ** 2;
+  const rms = Math.sqrt(rmsSum / rWin.length);
+
+  return {
+    subFrac:  pSub   / T,
+    bassFrac: pBass  / T,
+    midFrac:  pMid   / T,
+    himidFrac:pHiMid / T,
+    hiFrac:   pHi    / T,
+    lowFrac:  (pSub + pBass) / T,
+    highFrac: (pHiMid + pHi) / T,
+    centroid,
+    rms,
+  };
+}
+
+// Cooley-Tukey in-place real FFT → magnitude spectrum
+function fftMag(sig) {
+  const N  = sig.length;
+  const re = Float32Array.from(sig);
+  const im = new Float32Array(N);
+  // Bit-reversal
+  let j = 0;
+  for (let i = 1; i < N; i++) {
+    let bit = N >> 1;
+    for (; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) {
+      [re[i],re[j]]=[re[j],re[i]];
+      [im[i],im[j]]=[im[j],im[i]];
+    }
+  }
+  // Butterfly
+  for (let len = 2; len <= N; len <<= 1) {
+    const ang = -2 * Math.PI / len;
+    const wr  = Math.cos(ang), wi = Math.sin(ang);
+    for (let i = 0; i < N; i += len) {
+      let cr = 1, ci = 0;
+      for (let k = 0; k < len>>1; k++) {
+        const ur=re[i+k], ui=im[i+k];
+        const vr=re[i+k+len/2]*cr - im[i+k+len/2]*ci;
+        const vi=re[i+k+len/2]*ci + im[i+k+len/2]*cr;
+        re[i+k]=ur+vr; im[i+k]=ui+vi;
+        re[i+k+len/2]=ur-vr; im[i+k+len/2]=ui-vi;
+        const nr=cr*wr-ci*wi; ci=cr*wi+ci*wr; cr=nr;
+      }
+    }
+  }
+  const half = N>>1;
+  const out  = new Float32Array(half);
+  for (let i = 0; i < half; i++) out[i] = Math.sqrt(re[i]**2 + im[i]**2) / N;
+  return out;
+}
+
+// ── GENRE SCORING ENGINE (V3: family-gated + multi-tagging + stricter buckets) ─────
+
+// IMPORTANT:
+// - Audio-only (no artist priors)
+// - Returns primary + secondary subgenres
+// - Uses family gating to reduce nonsense cross-family winners
+// - Adds Hybrid / Unknown fallback when confidence is low
+
+const GENRE_MODELS = [
+  // ── DNB / HARD DANCE ───────────────────────────────────────────────────────
+  {
+    label:'Drum & Bass', family:'DnB',
+    bpmTargets:[170,172,174,176,178],
+    targets:{ centroid:2700, lowFrac:0.36, highFrac:0.24, rms:0.05 },
+    tol:{ centroid:700, lowFrac:0.10, highFrac:0.08, rms:0.02 },
+    w:{ bpm:0.52, cent:0.16, low:0.12, hi:0.14, rms:0.06 },
+    penalties:{ lowTooHigh:0.56, hiTooLow:0.12 }
+  },
+  {
+    label:'Hardstyle', family:'Hard Dance',
+    bpmTargets:[148,150,152,154,156,158,160],
+    targets:{ centroid:2600, lowFrac:0.52, highFrac:0.14, rms:0.065 },
+    tol:{ centroid:900, lowFrac:0.12, highFrac:0.08, rms:0.025 },
+    w:{ bpm:0.44, cent:0.18, low:0.20, hi:0.08, rms:0.10 },
+    penalties:{ lowTooLow:0.34, hiTooHigh:0.22 }
+  },
+
+  // ── TRANCE ────────────────────────────────────────────────────────────────
+  {
+    label:'Psytrance', family:'Trance',
+    bpmTargets:[138,140,142,145,148],
+    targets:{ centroid:2850, lowFrac:0.26, highFrac:0.27, rms:0.05 },
+    tol:{ centroid:700, lowFrac:0.08, highFrac:0.08, rms:0.025 },
+    w:{ bpm:0.42, cent:0.24, low:0.10, hi:0.18, rms:0.06 },
+    penalties:{ lowTooHigh:0.40, hiTooLow:0.16 }
+  },
+  {
+    label:'Uplifting Trance', family:'Trance',
+    bpmTargets:[136,138,140,142,144,146],
+    targets:{ centroid:2700, lowFrac:0.28, highFrac:0.24, rms:0.05 },
+    tol:{ centroid:750, lowFrac:0.08, highFrac:0.07, rms:0.025 },
+    w:{ bpm:0.42, cent:0.22, low:0.12, hi:0.18, rms:0.06 },
+    penalties:{ lowTooHigh:0.42, hiTooLow:0.14 }
+  },
+  {
+    label:'Trance', family:'Trance',
+    bpmTargets:[132,134,136,138,140,142,145],
+    targets:{ centroid:2550, lowFrac:0.30, highFrac:0.21, rms:0.045 },
+    tol:{ centroid:750, lowFrac:0.08, highFrac:0.07, rms:0.02 },
+    w:{ bpm:0.44, cent:0.22, low:0.10, hi:0.18, rms:0.06 },
+    penalties:{ lowTooHigh:0.40, hiTooLow:0.12 }
+  },
+
+  // ── BASS ──────────────────────────────────────────────────────────────────
+  {
+    label:'Riddim', family:'Bass',
+    bpmTargets:[70,72,74,140,144,148],
+    targets:{ centroid:1400, lowFrac:0.62, highFrac:0.09, rms:0.060 },
+    tol:{ centroid:550, lowFrac:0.08, highFrac:0.05, rms:0.02 },
+    w:{ bpm:0.26, cent:0.14, low:0.38, hi:0.14, rms:0.08 },
+    penalties:{ hiTooHigh:0.12, lowTooLow:0.52 }
+  },
+  {
+    label:'Dubstep', family:'Bass',
+    bpmTargets:[70,72,74,140,144,148,150],
+    targets:{ centroid:1900, lowFrac:0.52, highFrac:0.12, rms:0.055 },
+    tol:{ centroid:900, lowFrac:0.11, highFrac:0.06, rms:0.025 },
+    w:{ bpm:0.30, cent:0.18, low:0.28, hi:0.12, rms:0.12 },
+    penalties:{ hiTooHigh:0.18, lowTooLow:0.40 }
+  },
+  {
+    label:'Melodic Dubstep / Melodic Bass', family:'Bass',
+    bpmTargets:[75,78,80,150,156,160],
+    targets:{ centroid:2600, lowFrac:0.44, highFrac:0.14, rms:0.050 },
+    tol:{ centroid:1000, lowFrac:0.12, highFrac:0.08, rms:0.025 },
+    w:{ bpm:0.32, cent:0.22, low:0.20, hi:0.14, rms:0.12 },
+    penalties:{ lowTooLow:0.28, hiTooLow:0.08 }
+  },
+  {
+    label:'Future Bass', family:'Bass',
+    bpmTargets:[70,75,80,140,150,160],
+    targets:{ centroid:2500, lowFrac:0.36, highFrac:0.24, rms:0.04 },
+    tol:{ centroid:800, lowFrac:0.10, highFrac:0.08, rms:0.02 },
+    w:{ bpm:0.28, cent:0.24, low:0.18, hi:0.22, rms:0.08 },
+    penalties:{ lowTooHigh:0.56, hiTooLow:0.14 }
+  },
+  {
+    label:'Midtempo', family:'Bass',
+    bpmTargets:[98,100,105,110],
+    targets:{ centroid:1500, lowFrac:0.55, highFrac:0.12, rms:0.05 },
+    tol:{ centroid:650, lowFrac:0.10, highFrac:0.06, rms:0.025 },
+    w:{ bpm:0.44, cent:0.16, low:0.24, hi:0.10, rms:0.06 },
+    penalties:{ hiTooHigh:0.20 }
+  },
+
+  // ── TRAP ──────────────────────────────────────────────────────────────────
+  {
+    label:'Trap', family:'Trap',
+    bpmTargets:[70,72,75,78,140,144,150],
+    targets:{ centroid:2200, lowFrac:0.44, highFrac:0.14, rms:0.050 },
+    tol:{ centroid:900, lowFrac:0.12, highFrac:0.08, rms:0.025 },
+    w:{ bpm:0.34, cent:0.20, low:0.18, hi:0.12, rms:0.12 },
+    penalties:{ lowTooLow:0.24, hiTooHigh:0.22 }
+  },
+  {
+    label:'Trap House', family:'Trap',
+    bpmTargets:[124,126,128,130],
+    targets:{ centroid:2050, lowFrac:0.48, highFrac:0.16, rms:0.06 },
+    tol:{ centroid:700, lowFrac:0.09, highFrac:0.06, rms:0.025 },
+    w:{ bpm:0.42, cent:0.16, low:0.26, hi:0.08, rms:0.08 },
+    penalties:{ hiTooHigh:0.22, lowTooLow:0.26 }
+  },
+
+  // ── TECHNO ────────────────────────────────────────────────────────────────
+  {
+    label:'Techno', family:'Techno',
+    bpmTargets:[130,132,136,138,140,144,146],
+    targets:{ centroid:1900, lowFrac:0.43, highFrac:0.16, rms:0.06 },
+    tol:{ centroid:800, lowFrac:0.11, highFrac:0.09, rms:0.025 },
+    w:{ bpm:0.42, cent:0.18, low:0.22, hi:0.10, rms:0.08 },
+    penalties:{ hiTooHigh:0.34, lowTooLow:0.30 }
+  },
+  {
+    label:'Hard Techno / Industrial Techno', family:'Techno',
+    bpmTargets:[145,148,150,152,155,158,160],
+    targets:{ centroid:2800, lowFrac:0.34, highFrac:0.16, rms:0.055 },
+    tol:{ centroid:900, lowFrac:0.14, highFrac:0.08, rms:0.025 },
+    w:{ bpm:0.42, cent:0.22, low:0.16, hi:0.10, rms:0.10 },
+    penalties:{ hiTooHigh:0.28, lowTooLow:0.18 }
+  },
+  {
+    label:'Melodic Techno', family:'Techno',
+    bpmTargets:[124,126,128,130,132],
+    targets:{ centroid:2200, lowFrac:0.38, highFrac:0.18, rms:0.05 },
+    tol:{ centroid:700, lowFrac:0.09, highFrac:0.07, rms:0.02 },
+    w:{ bpm:0.40, cent:0.24, low:0.16, hi:0.14, rms:0.06 },
+    penalties:{ lowTooHigh:0.52, hiTooLow:0.12 }
+  },
+
+  // ── HOUSE ─────────────────────────────────────────────────────────────────
+  {
+    label:'Deep House', family:'House',
+    bpmTargets:[112,118,120,122,124],
+    targets:{ centroid:1750, lowFrac:0.37, highFrac:0.15, rms:0.035 },
+    tol:{ centroid:550, lowFrac:0.08, highFrac:0.06, rms:0.018 },
+    w:{ bpm:0.44, cent:0.22, low:0.18, hi:0.10, rms:0.06 },
+    penalties:{ hiTooHigh:0.22, rmsTooHigh:0.055 }
+  },
+  {
+    label:'Melodic House', family:'House',
+    bpmTargets:[120,122,124,126,128],
+    targets:{ centroid:2650, lowFrac:0.33, highFrac:0.17, rms:0.045 },
+    tol:{ centroid:800, lowFrac:0.09, highFrac:0.07, rms:0.02 },
+    w:{ bpm:0.40, cent:0.24, low:0.12, hi:0.16, rms:0.08 },
+    penalties:{ lowTooHigh:0.42, hiTooLow:0.08, rmsTooHigh:0.070 }
+  },
+  {
+    label:'Progressive House', family:'House',
+    bpmTargets:[124,126,128,130],
+    targets:{ centroid:2450, lowFrac:0.35, highFrac:0.17, rms:0.050 },
+    tol:{ centroid:800, lowFrac:0.09, highFrac:0.07, rms:0.02 },
+    w:{ bpm:0.40, cent:0.24, low:0.12, hi:0.16, rms:0.08 },
+    penalties:{ lowTooHigh:0.44, lowTooLow:0.20, hiTooLow:0.08, hiTooHigh:0.26, rmsTooHigh:0.070 }
+  },
+  {
+    label:'Tech House', family:'House',
+    bpmTargets:[124,126,128,130],
+    targets:{ centroid:1900, lowFrac:0.44, highFrac:0.17, rms:0.05 },
+    tol:{ centroid:650, lowFrac:0.09, highFrac:0.07, rms:0.02 },
+    w:{ bpm:0.42, cent:0.18, low:0.24, hi:0.10, rms:0.06 },
+    penalties:{ hiTooHigh:0.24, lowTooLow:0.24 }
+  },
+  {
+    label:'Bass House', family:'House',
+    bpmTargets:[124,126,128,130],
+    targets:{ centroid:2300, lowFrac:0.46, highFrac:0.16, rms:0.055 },
+    tol:{ centroid:900, lowFrac:0.12, highFrac:0.07, rms:0.025 },
+    w:{ bpm:0.38, cent:0.18, low:0.26, hi:0.08, rms:0.10 },
+    penalties:{ hiTooHigh:0.22, lowTooLow:0.22 }
+  },
+  {
+    label:'Electro House', family:'House',
+    bpmTargets:[126,128,130,132],
+    targets:{ centroid:2600, lowFrac:0.42, highFrac:0.20, rms:0.06 },
+    tol:{ centroid:800, lowFrac:0.10, highFrac:0.08, rms:0.025 },
+    w:{ bpm:0.38, cent:0.24, low:0.16, hi:0.14, rms:0.08 },
+    penalties:{ lowTooLow:0.28 }
+  },
+  {
+    label:'Big Room House', family:'House',
+    bpmTargets:[126,128,130],
+    targets:{ centroid:2300, lowFrac:0.46, highFrac:0.16, rms:0.065 },
+    tol:{ centroid:750, lowFrac:0.09, highFrac:0.06, rms:0.025 },
+    w:{ bpm:0.40, cent:0.18, low:0.22, hi:0.08, rms:0.12 },
+    penalties:{ hiTooHigh:0.22, lowTooLow:0.24 }
+  },
+
+  // ── POP-ADJACENT ELECTRONIC ───────────────────────────────────────────────
+  {
+    label:'Synth-pop / Electropop', family:'Electronic Pop',
+    bpmTargets:[80,90,100,110,120,128],
+    targets:{ centroid:3000, lowFrac:0.26, highFrac:0.24, rms:0.035 },
+    tol:{ centroid:900, lowFrac:0.09, highFrac:0.08, rms:0.018 },
+    w:{ bpm:0.20, cent:0.30, low:0.12, hi:0.28, rms:0.10 },
+    penalties:{ lowTooHigh:0.42, hiTooLow:0.14 }
+  },
+  {
+    label:'Dance-Pop / EDM-Pop', family:'Electronic Pop',
+    bpmTargets:[100,110,120,124,126,128],
+    targets:{ centroid:2500, lowFrac:0.33, highFrac:0.23, rms:0.045 },
+    tol:{ centroid:850, lowFrac:0.10, highFrac:0.09, rms:0.02 },
+    w:{ bpm:0.24, cent:0.24, low:0.18, hi:0.22, rms:0.12 },
+    penalties:{ lowTooHigh:0.50 }
+  },
+];
+
+// --- Generic helpers (do NOT rename your LED clamp) ---
+function clampRange(v, lo, hi) {
+  return Math.max(lo, Math.min(hi, v));
+}
+
+function gaussianCloseness(x, mu, sigma) {
+  if (!Number.isFinite(x) || !Number.isFinite(mu) || !Number.isFinite(sigma) || sigma <= 0) return 0;
+  const z = (x - mu) / sigma;
+  return Math.exp(-0.5 * z * z);
+}
+
+function featureScore(x, target, tol) {
+  return gaussianCloseness(x, target, tol);
+}
+
+function penaltyIfTooHigh(x, threshold, maxPenalty) {
+  if (threshold == null || x <= threshold) return 0;
+  const d = (x - threshold) / Math.max(1e-6, (1 - threshold));
+  return clampRange(d * maxPenalty, 0, maxPenalty);
+}
+
+function penaltyIfTooLow(x, threshold, maxPenalty) {
+  if (threshold == null || x >= threshold) return 0;
+  const d = (threshold - x) / Math.max(1e-6, threshold);
+  return clampRange(d * maxPenalty, 0, maxPenalty);
+}
+
+// Multi-tempo scoring with a preference for "true" fast tempos in hard-dance contexts
+function bpmScoreMultiDetailed(bpm, targets) {
+  // Supports common EDM aliasing:
+  // - half/double time
+  // - 4:5 alias (e.g., 160 detected when musical feel is ~128)
+  // - 3:4 alias (less weight)
+  const cands = [
+    { v: bpm,        kind: 'direct',  weight: 1.00 },
+    { v: bpm / 2,    kind: 'half',    weight: 0.93 },
+    { v: bpm * 2,    kind: 'double',  weight: 0.95 },
+
+    // NEW: alias rescue for house/prog/melodic tracks misdetected near 150–160
+    { v: bpm * 0.8,  kind: 'x0.8',    weight: 0.88 },  // 160 -> 128, 150 -> 120
+    { v: bpm / 0.8,  kind: '/0.8',    weight: 0.82 },  // 128 -> 160
+    { v: bpm * 0.75, kind: 'x0.75',   weight: 0.78 },  // 160 -> 120
+    { v: bpm / 0.75, kind: '/0.75',   weight: 0.74 },  // 120 -> 160
+  ].filter(c => c.v >= 60 && c.v <= 200);
+
+  let best = 0;
+  let bestMeta = { kind: 'direct', candidate: bpm, target: targets?.[0] ?? bpm };
+  for (const c of cands) {
+    for (const t of targets) {
+      const sigma = (c.kind === 'direct' || c.kind === 'half' || c.kind === 'double') ? 4.8 : 5.5;
+      const s = gaussianCloseness(c.v, t, sigma) * c.weight;
+      if (s > best) {
+        best = s;
+        bestMeta = { kind: c.kind, candidate: c.v, target: t };
+      }
+    }
+  }
+  return { score: best, meta: bestMeta };
+}
+
+function derivePseudoFeatures(bpm, sp) {
+  const { centroid, lowFrac, highFrac, rms } = sp;
+  const isFast = bpm >= 146 && bpm <= 160;
+  const is140ish = bpm >= 136 && bpm <= 152;
+  const is128ish = bpm >= 122 && bpm <= 132;
+
+  const bassWeight = clampRange((lowFrac - 0.30) / 0.30, 0, 1);
+  const brightness = clampRange((centroid - 1400) / 1800, 0, 1);
+  const air = clampRange((highFrac - 0.10) / 0.20, 0, 1);
+  const loudness = clampRange((rms - 0.03) / 0.05, 0, 1);
+
+  return { bassWeight, brightness, air, loudness, isFast, is140ish, is128ish };
+}
+
+// Evaluate overlap and prevent misdetection between genres  
+function inferFamily(bpm, sp) {
+  const { centroid, lowFrac, highFrac, rms } = sp;
+
+  const bassTempoAlias = (bpm >= 68 && bpm <= 82) || (bpm >= 136 && bpm <= 162);
+  const hardDanceTempo = bpm >= 148 && bpm <= 165;
+  const houseTempo = bpm >= 118 && bpm <= 132;
+  const technoTempo = bpm >= 130 && bpm <= 160;
+  const tranceTempo = bpm >= 132 && bpm <= 150;
+  const dnbTempo = bpm >= 166 && bpm <= 180;
+
+  if (dnbTempo) return 'DnB';
+
+  // Prevents Hard Dance / Hard Techno from defaulting to Bass/Trap)
+  if (hardDanceTempo) {
+    const hardTechnoLike = (lowFrac >= 0.28 && lowFrac <= 0.58 && highFrac >= 0.10 && highFrac <= 0.24 && centroid >= 1700);
+    const hardstyleLike  = (lowFrac >= 0.40 && lowFrac <= 0.70 && highFrac >= 0.08 && highFrac <= 0.20 && rms >= 0.045);
+    if (hardstyleLike || hardTechnoLike) return 'Hard Dance';
+  }
+
+  if (bassTempoAlias) {
+    // Only call Bass early if it's actually dark/sub-heavy OR clearly melodic/future bass.
+    if (lowFrac > 0.52 && highFrac < 0.15 && centroid < 2300) return 'Bass';
+    if (highFrac >= 0.20 && lowFrac < 0.48 && centroid > 2100) return 'Bass'; // future/melodic bass
+    if (lowFrac >= 0.40 && centroid < 2600) return 'Bass';
+
+    // If it's bright at high tempo, let Techno/Hard Dance/House compete instead of forcing Bass/Trap
+    if (bpm >= 145 && centroid > 2600) return 'Hard Dance';
+
+    return 'Trap';
+  }
+
+  if (houseTempo) {
+    return 'House';
+  }
+
+  if (technoTempo) {
+    if (tranceTempo && highFrac > 0.20 && centroid > 2300 && lowFrac < 0.40) return 'Trance';
+    return 'Techno';
+  }
+
+  if (highFrac > 0.22 && lowFrac < 0.42) return 'Electronic Pop';
+
+  return 'Unknown EDM';
+}
+
+function scoreGenres(bpm, sp, durSec, hint) {
+  const { centroid, lowFrac, highFrac, rms } = sp;
+  const p = derivePseudoFeatures(bpm, sp);
+  const familyGuess = inferFamily(bpm, sp);
+
+  const neighborFamilies = {
+    'DnB': ['DnB', 'Bass'],
+    'Bass': ['Bass', 'Trap', 'Electronic Pop'],
+    'Trap': ['Trap', 'Bass', 'House'],
+    'House': ['House', 'Techno', 'Electronic Pop'],
+    'Techno': ['Techno', 'Trance', 'Hard Dance'],
+    'Trance': ['Trance', 'Techno', 'Hard Dance'],
+    'Hard Dance': ['Hard Dance', 'Techno', 'Trance', 'House'], // NEW: allow house for 160->128 alias rescues
+    'Electronic Pop': ['Electronic Pop', 'House', 'Bass'],
+    'Unknown EDM': ['House', 'Techno', 'Bass', 'Trap', 'Trance', 'Hard Dance', 'DnB', 'Electronic Pop']
+  };
+  const allowedFamilies = neighborFamilies[familyGuess] || neighborFamilies['Unknown EDM'];
+
+  const scores = [];
+
+  // precompute high-level signatures used in many rules
+  const hardTempo = bpm >= 148 && bpm <= 165;
+  const bassTempoAlias = (bpm >= 68 && bpm <= 82) || (bpm >= 136 && bpm <= 162);
+  const directHouseAliasLikely = hardTempo; // many false 150/160 reads are actually ~120/128 structure
+  const houseMelodicLike =
+    (lowFrac >= 0.24 && lowFrac <= 0.46) &&
+    (highFrac >= 0.14 && highFrac <= 0.30) &&
+    (centroid >= 1700 && centroid <= 3400);
+
+  const darkBassLike =
+    bassTempoAlias &&
+    lowFrac > 0.50 &&
+    highFrac < 0.16 &&
+    centroid < 2300;
+
+  const hardTechnoLike =
+    hardTempo &&
+    centroid >= 2000 &&
+    highFrac >= 0.10 && highFrac <= 0.24 &&
+    lowFrac >= 0.22 && lowFrac <= 0.60;
+
+  const hardstyleLike =
+    hardTempo &&
+    lowFrac >= 0.40 &&
+    highFrac >= 0.07 && highFrac <= 0.20 &&
+    rms >= 0.04;
+
+  for (const g of GENRE_MODELS) {
+    if (!allowedFamilies.includes(g.family)) continue;
+
+    const bpmRes = bpmScoreMultiDetailed(bpm, g.bpmTargets);
+    const sBpm  = bpmRes.score * (g.w.bpm  || 0);
+    const sCent = featureScore(centroid, g.targets.centroid, g.tol.centroid) * (g.w.cent || 0);
+    const sLow  = featureScore(lowFrac,  g.targets.lowFrac,  g.tol.lowFrac)   * (g.w.low  || 0);
+    const sHi   = featureScore(highFrac, g.targets.highFrac, g.tol.highFrac)  * (g.w.hi   || 0);
+    const sRms  = featureScore(rms,      g.targets.rms,      g.tol.rms)       * (g.w.rms  || 0);
+
+    let total = sBpm + sCent + sLow + sHi + sRms;
+
+    // Base penalties from model profile
+    if (g.penalties) {
+      total -= penaltyIfTooHigh(lowFrac,  g.penalties.lowTooHigh,  0.22);
+      total -= penaltyIfTooLow (lowFrac,  g.penalties.lowTooLow,   0.22);
+      total -= penaltyIfTooHigh(highFrac, g.penalties.hiTooHigh,   0.18);
+      total -= penaltyIfTooLow (highFrac, g.penalties.hiTooLow,    0.18);
+      total -= penaltyIfTooHigh(rms,      g.penalties.rmsTooHigh,  0.14);
+    }
+
+    // If direct BPM is high but x0.8 alias matches house and spectrum is melodic/house-like,
+    // boost house lanes and heavily penalize dark bass labels.
+    const x08LooksHouse = (bpmRes.meta.kind === 'x0.8' || bpmRes.meta.kind === 'x0.75');
+    if (['Melodic House','Progressive House','Deep House','Tech House','Bass House','Electro House','Big Room House'].includes(g.label)) {
+      if (x08LooksHouse && houseMelodicLike) total += 0.10;
+      if (directHouseAliasLikely && houseMelodicLike && centroid > 2200 && !darkBassLike) total += 0.06;
+    }
+
+    if (['Riddim','Dubstep','Trap'].includes(g.label)) {
+      if (centroid > 2600 && highFrac > 0.14 && !darkBassLike) total -= 0.12;
+      if (directHouseAliasLikely && x08LooksHouse && houseMelodicLike) total -= 0.18;
+    }
+    if (g.label === 'Riddim') {
+      if (centroid > 1900) total -= 0.10;       // make riddim narrow
+      if (highFrac > 0.15) total -= 0.12;
+      if (lowFrac < 0.56) total -= 0.10;
+    }
+    if (g.label === 'Dubstep') {
+      if (centroid > 2600 && highFrac > 0.12) total -= 0.10; 
+    }
+
+    if (g.label === 'Melodic Dubstep / Melodic Bass') {
+      const melodicBassLike =
+        bassTempoAlias &&
+        lowFrac >= 0.34 && lowFrac <= 0.58 &&
+        centroid >= 1800 &&
+        highFrac >= 0.08 && highFrac <= 0.24;
+      if (melodicBassLike) total += 0.12;
+      if (darkBassLike && centroid < 1700) total -= 0.10; // keep true dubstep/riddim dark stuff separate
+      // prevent false techno steals at 150
+      if (hardTempo && centroid > 3000 && lowFrac > 0.35 && highFrac < 0.14) total += 0.04;
+    }
+
+    // Prevent Hardstyle vs Dubstep confusion 
+    if (g.label === 'Hardstyle') {
+      // If best tempo match is from doubling a 70–80 BPM input, be careful (often dubstep/melodic dubstep)
+      if (bpmRes.meta.kind === 'double' && bpm >= 68 && bpm <= 82) total -= 0.20;
+      // Hardstyle usually shouldn't be too bright/airy in your current feature space
+      if (centroid > 3400 && highFrac > 0.14) total -= 0.10;
+      if (hardstyleLike) total += 0.08;
+    }
+
+    if (g.label === 'Hard Techno / Industrial Techno') {
+      if (hardTechnoLike) total += 0.12;
+      if (hardTempo && centroid > 2600 && highFrac >= 0.10 && highFrac <= 0.24) total += 0.06;
+      // discourage confusion with melodic bass if spectrum is not sub-dominant
+      if (lowFrac < 0.30 && centroid > 2800) total += 0.05;
+    }
+
+    // Hybrid hard techno / hardstyle support 
+    if (['Hardstyle', 'Hard Techno / Industrial Techno'].includes(g.label)) {
+      if (hardTempo && lowFrac > 0.40 && centroid > 2400) total += 0.04;
+    }
+
+    if (g.label === 'Bass House') {
+      const bassHouseLike =
+        lowFrac >= 0.40 && lowFrac <= 0.62 &&
+        highFrac >= 0.10 && highFrac <= 0.22 &&
+        centroid >= 1700 && centroid <= 3200 &&
+        rms >= 0.04;
+      if (bassHouseLike && (bpmRes.meta.kind === 'x0.8' || bpmRes.meta.kind === 'x0.75')) total += 0.14;
+      if (hardTempo && bassHouseLike && !darkBassLike) total += 0.05;
+    }
+    if (g.label === 'Trap') {
+      // Don't let high-BPM hard dance / hard techno / bass house hybrids default to trap
+      if (hardTempo && centroid > 2400 && highFrac < 0.20) total -= 0.08;
+      if (x08LooksHouse && lowFrac > 0.42) total -= 0.08;
+    }
+    if (g.label === 'Trap House') {
+      if (x08LooksHouse && lowFrac > 0.42 && highFrac < 0.22) total += 0.05;
+    }
+
+    if (g.label === 'Techno') {
+      if (bpm >= 132 && bpm <= 148 && centroid < 2300 && lowFrac > 0.32 && highFrac < 0.22) total += 0.05;
+      if (centroid > 3000 && highFrac > 0.22) total -= 0.08;
+    }
+    if (g.label === 'Tech House') {
+      if ((bpm >= 124 && bpm <= 130) || x08LooksHouse) {
+        if (lowFrac > 0.36 && lowFrac < 0.56 && centroid >= 1500 && centroid <= 2600) total += 0.05;
+      }
+    }
+    if (g.label === 'Melodic House') {
+      if (houseMelodicLike && (bpmRes.meta.kind === 'direct' || x08LooksHouse)) total += 0.08;
+      if (darkBassLike) total -= 0.16;
+    }
+    if (g.label === 'Progressive House') {
+      if (houseMelodicLike && (bpmRes.meta.kind === 'direct' || x08LooksHouse)) total += 0.06;
+      if (lowFrac > 0.48) total -= 0.10;
+      if (darkBassLike) total -= 0.14;
+    }
+    if (g.label === 'Deep House') {
+      if (x08LooksHouse && centroid > 2400) total -= 0.06; // avoid overcalling deep house on bright melodic/prog
+      if (rms > 0.055) total -= 0.06;
+    }
+
+    if (g.label === 'Trance') {
+      if (hardTempo && centroid < 2200 && lowFrac > 0.42) total -= 0.12; // stop hardstyle/hard-techno confusion
+      if (highFrac >= 0.20 && centroid >= 2300 && lowFrac <= 0.38) total += 0.08;
+    }
+    if (g.label === 'Psytrance') {
+      if (lowFrac > 0.38) total -= 0.14;
+      if (highFrac < 0.18) total -= 0.12;
+    }
+
+    // Pop-adjacent buckets: allow Zedd-like outcomes instead of techno misfires
+    if (['Dance-Pop / EDM-Pop', 'Synth-pop / Electropop'].includes(g.label)) {
+      if (highFrac > 0.18 && centroid > 2200) total += 0.05;
+      if (darkBassLike) total -= 0.10;
+    }
+
+// ── FAMILY DISAMBIGUATION PATCHES ────────────────────────────────────────────
+
+// Shared signatures
+const houseTempoLike =
+  (bpm >= 118 && bpm <= 132) ||
+  (bpmRes?.meta?.kind && (bpmRes.meta.kind === 'x0.8' || bpmRes.meta.kind === 'x0.75'));
+
+const bassTempoLike =
+  (bpm >= 68 && bpm <= 82) || (bpm >= 136 && bpm <= 162);
+
+const tranceTempoLike = (bpm >= 132 && bpm <= 150);
+const dnbTempoLike = (bpm >= 166 && bpm <= 180);
+
+// House melodic/progressive signature (balanced + melodic + bright-ish)
+const melodicHouseProgLike =
+  houseTempoLike &&
+  lowFrac >= 0.24 && lowFrac <= 0.44 &&
+  highFrac >= 0.14 && highFrac <= 0.26 &&
+  centroid >= 1900 && centroid <= 3400 &&
+  rms >= 0.035 && rms <= 0.070;
+
+// Dark bass signature (dubstep/riddim-ish)
+const darkBassLikeStrict =
+  bassTempoLike &&
+  lowFrac >= 0.48 &&
+  highFrac <= 0.16 &&
+  centroid <= 2400 &&
+  rms >= 0.040;
+
+// Melodic bass signature (Kai Wachi / melodic dubstep lane)
+const melodicBassLike =
+  bassTempoLike &&
+  lowFrac >= 0.34 && lowFrac <= 0.56 &&
+  highFrac >= 0.08 && highFrac <= 0.22 &&
+  centroid >= 1800 && centroid <= 3400 &&
+  rms >= 0.040;
+
+// Trance signature (bright, fast, less sub-dominant than bass)
+const tranceLike =
+  tranceTempoLike &&
+  lowFrac <= 0.40 &&
+  highFrac >= 0.16 &&
+  centroid >= 2200 &&
+  rms >= 0.035;
+
+// DnB signature (very fast + brighter top than bass, but often punchier than trance)
+const dnbLike =
+  dnbTempoLike &&
+  lowFrac >= 0.26 && lowFrac <= 0.50 &&
+  highFrac >= 0.16 &&
+  centroid >= 2200 &&
+  rms >= 0.035;
+
+// Synth-pop / electropop signature (bright, airy, not sub-dominant)
+const synthPopLikeStrong =
+  lowFrac <= 0.36 &&
+  highFrac >= 0.20 &&
+  centroid >= 2500 &&
+  rms <= 0.060;
+
+// ── A) BASS vs MELODIC HOUSE / PROGRESSIVE HOUSE ─────────────────────────────
+if (['Dubstep','Riddim','Trap','Melodic Dubstep / Melodic Bass'].includes(g.label)) {
+  if (melodicHouseProgLike && !darkBassLikeStrict) total -= 0.18;
+  if (houseTempoLike && centroid >= 2200 && highFrac >= 0.16 && lowFrac < 0.46) total -= 0.10;
+}
+
+if (['Melodic House','Progressive House'].includes(g.label)) {
+  if (melodicHouseProgLike) total += 0.10;
+  if (darkBassLikeStrict) total -= 0.16;
+  if (bassTempoLike && bpmRes?.meta?.kind !== 'x0.8' && bpmRes?.meta?.kind !== 'x0.75') total -= 0.08;
+}
+
+// Separate Melodic House vs Progressive House a bit more
+if (g.label === 'Melodic House') {
+  // more melodic/airy, slightly less slammed
+  if (highFrac >= 0.16 && centroid >= 2400) total += 0.06;
+  if (rms > 0.062) total -= 0.05;
+}
+if (g.label === 'Progressive House') {
+  // slightly more centered/festival-balanced than melodic house
+  if (lowFrac >= 0.28 && lowFrac <= 0.42 && highFrac >= 0.14 && highFrac <= 0.22) total += 0.05;
+  if (centroid > 3300) total -= 0.05;
+}
+
+// ── B) DRUM & BASS vs TRANCE ─────────────────────
+if (g.label === 'Drum & Bass') {
+  if (!dnbTempoLike) total -= 0.20;
+  if (tranceLike && bpm < 166) total -= 0.14;
+  if (dnbLike) total += 0.10;
+  // DnB often has more low-end punch than trance
+  if (lowFrac < 0.24) total -= 0.08;
+}
+
+if (['Trance','Uplifting Trance','Psytrance'].includes(g.label)) {
+  if (dnbTempoLike) total -= 0.22;
+  if (tranceLike) total += 0.08;
+}
+
+// Further separate Trance vs Psytrance
+if (g.label === 'Psytrance') {
+  if (lowFrac > 0.38) total -= 0.12;
+  if (highFrac < 0.18) total -= 0.10;
+  if (bpm < 136 || bpm > 152) total -= 0.08;
+}
+if (g.label === 'Trance') {
+  if (centroid >= 2300 && highFrac >= 0.18 && lowFrac <= 0.38) total += 0.06;
+}
+
+// ── C) SYNTH-POP / ELECTROPOP vs MELODIC HOUSE and DnB ─────────
+if (g.label === 'Synth-pop / Electropop') {
+  if (synthPopLikeStrong) total += 0.14;
+  if (darkBassLikeStrict) total -= 0.22;
+  if (dnbTempoLike) total -= 0.18;
+  // strong sub dominance is anti-synth-pop
+  if (lowFrac > 0.40 && highFrac < 0.18) total -= 0.12;
+}
+
+if (g.label === 'Dance-Pop / EDM-Pop') {
+  if (synthPopLikeStrong) total += 0.10;
+  if (dnbTempoLike) total -= 0.14;
+}
+
+if (['Melodic House','Progressive House'].includes(g.label)) {
+  if (synthPopLikeStrong && lowFrac < 0.30 && highFrac > 0.22) total -= 0.10;
+}
+
+if (g.label === 'Drum & Bass') {
+  if (synthPopLikeStrong && !dnbTempoLike) total -= 0.18;
+}
+
+    scores.push({ label: g.label, family: g.family, score: total, bpmMeta: bpmRes.meta });
+  }
+
+  scores.sort((a,b) => b.score - a.score);
+
+  if (!scores.length) {
+    return {
+      subgenre: 'Unknown EDM',
+      family: 'Unknown EDM',
+      bpm,
+      tags: ['no candidates'],
+      secondarySubgenres: [],
+      ranked: [],
+      confidence: 5,
+      source: 'spectral scoring'
+    };
+  }
+
+  const top = scores[0];
+  const second = scores[1] || null;
+  const margin2 = second ? (top.score - second.score) : 0.2;
+
+  // Anti-collapse smoothing: if Progressive House barely wins, prefer runner-up
+  let chosen = top;
+  if (scores.length >= 2 && top.label === 'Progressive House' && (top.score - scores[1].score) < 0.035) {
+    chosen = scores[1];
+  }
+
+  if (hint) {
+    const hintEntry = scores.find(s => s.label.toLowerCase() === String(hint).toLowerCase());
+    if (hintEntry && hintEntry.score >= chosen.score * 0.92) {
+      chosen = hintEntry;
+      log(`Hint "${hintEntry.label}" accepted (score ${hintEntry.score.toFixed(3)} vs chosen ${chosen.score.toFixed(3)})`, 'info');
+    }
+  }
+
+  // Multi-tagging (same-family preferred)
+  const topScore = top.score;
+  const chosenFamily = chosen.family || top.family || 'Unknown EDM';
+
+  const closeThresholdRatio = 0.90;
+  const closeThresholdAbs = 0.045;
+
+  let multi = scores.filter((s, idx) => {
+    if (idx === 0) return true;
+    return (s.score >= topScore * closeThresholdRatio) || ((topScore - s.score) <= closeThresholdAbs);
+  }).slice(0, 4);
+
+  const sameFamily = multi.filter(s => (s.family || '') === chosenFamily);
+  const nearCross = multi.filter(s => (s.family || '') !== chosenFamily && (topScore - s.score) <= 0.02);
+
+  let finalMulti = [...sameFamily, ...nearCross].slice(0, 3);
+  if (!finalMulti.length) finalMulti = multi.slice(0, 3);
+
+  const topFamilies = [...new Set(finalMulti.map(s => s.family || 'Unknown EDM'))];
+  const weakTop = top.score < 0.20;
+  const ambiguousCrossFamily = topFamilies.length > 1 && margin2 < 0.025;
+
+  let finalSubgenre = chosen.label;
+  let finalFamily = chosen.family || 'Unknown EDM';
+
+  // Explicit hard-dance hybrid detection 
+  const hardHybrid =
+    finalMulti.some(s => s.label === 'Hardstyle') &&
+    finalMulti.some(s => s.label === 'Hard Techno / Industrial Techno') &&
+    (Math.abs((finalMulti.find(s => s.label === 'Hardstyle')?.score || 0) - (finalMulti.find(s => s.label === 'Hard Techno / Industrial Techno')?.score || 0)) <= 0.05);
+
+  if (hardHybrid) {
+    finalSubgenre = 'Hybrid (Hard Techno / Hardstyle)';
+    finalFamily = 'Hybrid';
+  } else if (weakTop) {
+    finalSubgenre = 'Unknown EDM';
+    finalFamily = 'Unknown EDM';
+  } else if (ambiguousCrossFamily) {
+    finalSubgenre = `Hybrid (${topFamilies.slice(0,2).join(' / ')})`;
+    finalFamily = 'Hybrid';
+  }
+
+  const secondarySubgenres = finalMulti
+    .map(s => s.label)
+    .filter(label => label !== chosen.label)
+    .slice(0, 2);
+
+  const confidence = clampRange(
+    Math.round((0.65 * (top.score * 100)) + (0.35 * Math.max(0, margin2) * 400)),
+    5, 99
+  );
+
+  const tags = [
+    bpm ? `${bpm} BPM` : 'BPM?',
+    `family ${finalFamily}`,
+    `confidence ${confidence}%`,
+    `centroid ${Math.round(centroid)}Hz`,
+    `low ${Math.round(lowFrac*100)}% hi ${Math.round(highFrac*100)}%`,
+  ];
+
+  log(`Family guess: ${familyGuess} | Allowed: ${allowedFamilies.join(', ')}`, 'info');
+  log(`Top genres: ${scores.slice(0,3).map(s => `${s.label} ${s.score.toFixed(3)}`).join(' | ')}`, 'info');
+
+  return {
+    subgenre: finalSubgenre,
+    family: finalFamily,
+    bpm,
+    tags,
+    secondarySubgenres,
+    ranked: scores.slice(0, 5).map(s => ({
+      label: s.label,
+      family: s.family || null,
+      score: Number(s.score.toFixed(4))
+    })),
+    confidence,
+    source: 'spectral scoring'
+  };
+}
+
+// ── SHOW RESULT ───────────────────────────────────────────────────────────────
+function showSubgenreResult(result) {
+  const primaryForLED = (result.subgenre && !result.subgenre.toLowerCase().startsWith('hybrid') && result.subgenre !== 'Unknown EDM')
+  ? result.subgenre
+  : (result.secondarySubgenres?.[0] || 'default');
+
+  currentSubgenre = String(primaryForLED).toLowerCase();
+  const color   = getSubgenreColor(result.subgenre);
+  const profile = getProfile();
+
+  const DESCRIPTIONS = {
+    'progressive house': 'Long builds, emotional melodic drops, 4/4 kick. 122–130 BPM.',
+    'deep house':        'Warm Rhodes chords, soulful groove, atmospheric. 118–126 BPM.',
+    'tech house':        'Percussive synth stabs, minimal melody, hypnotic 4/4. 125–132 BPM.',
+    'electro house':     'Aggressive festival drops, punchy stabs, big room energy. 126–132 BPM.',
+    'bass house':        'Wobbly aggressive basslines replacing melodic hooks. 125–130 BPM.',
+    'melodic techno':    'Atmospheric dark pads, emotional arpeggios, steady 4/4. 125–135 BPM.',
+    'techno':            'Industrial, minimal, hypnotic — rhythm over melody. 120–140 BPM.',
+    'trance':            'Euphoric supersaw leads, arpeggios, long anthemic builds. 130–140 BPM.',
+    'uplifting trance':  'Massive soaring leads, emotional climax, huge 32-bar builds. 136–145 BPM.',
+    'psytrance':         'Psychedelic acid basslines, hypnotic 16th-note patterns. 138–148 BPM.',
+    'dubstep':           'Heavy wobble bass (wubs), half-time groove, snare on beat 3. ~140 BPM.',
+    'riddim':            'Minimal repeating triplet wobble patterns, dark and aggressive.',
+    'drum & bass':     'Fast breakbeats, rolling sub-bass, complex snare rolls. 160–180 BPM.',
+    'trap':              '808 sub-bass, rapid triplet hi-hat rolls, hip-hop influenced. 70–100 BPM.',
+    'hardstyle':         'Distorted reverse bass slam, hard euphoric kick, anthem leads. 148–165 BPM.',
+    'midtempo':          'Head-nodding rhythm — house-style kick with dark dubstep bass. 100–110 BPM.',
+    'hard techno / industrial techno': 'Fast, pounding, industrial/hard techno with powerful kicks and dark rave energy.',
+    'melodic dubstep / melodic bass': 'Emotional melodic leads with heavy bass drops; brighter and more song-driven than dark dubstep.',
+    'future bass': 'Bright chord chops, emotional melodies, sidechained drops, and pop-adjacent structure.',
+    'synth-pop / electropop': 'Song-forward electronic pop with prominent hooks, vocals, and polished synth textures.',
+    'trap house': 'House-tempo groove with trap-influenced bass design and festival drops.',
+  };
+
+  const desc    = DESCRIPTIONS[result.subgenre.toLowerCase()] || 'EDM track.';
+  const bpmStr  = result.bpm ? `${result.bpm} BPM` : '';
+  const familyStr = result.family ? `Family: ${result.family}` : '';
+  const secondaryStr = (result.secondarySubgenres && result.secondarySubgenres.length)
+    ? `Also fits: ${result.secondarySubgenres.join(', ')}`
+    : '';
+$('subgenreDesc').textContent = [desc, bpmStr, familyStr, secondaryStr]
+  .filter(Boolean)
+  .join('  ·  ');
+  const srcIcon = result.source === 'spectral scoring' ? '🎯 rym scoring' : result.source === 'filename' ? '📁 filename' : '⚡ audio';
+
+  $('subgenreLabel').textContent    = result.subgenre;
+  $('subgenreLabel').style.color    = color;
+  $('subgenreDesc').textContent = [
+    desc,
+    bpmStr,
+    familyStr,
+    secondaryStr
+  ].filter(Boolean).join('  ·  ');  $('subgenreDot').style.background = color;
+  $('subgenreDot').style.boxShadow  = `0 0 12px ${color}, 0 0 4px ${color}`;
+
+  $('subgenreTags').innerHTML = '';
+  // Show source, raw tags from last.fm, and active LED modes
+  const displayTags = [
+  srcIcon,
+  ...(result.tags || []).slice(0, 3),
+  ...(result.secondarySubgenres || []).map(x => `+ ${x}`),
+  `💡 ${profile.blueMode} · ${profile.greenMode}`,
+].slice(0, 7);
+  displayTags.forEach((tag, i) => {
+    const el = document.createElement('span');
+    el.className = 'tag' + (i === 0 ? ' highlight' : '');
+    el.textContent = tag;
+    $('subgenreTags').appendChild(el);
+  });
+
+  log(`▶ ${result.subgenre}${bpmStr ? ' @ ' + bpmStr : ''} via ${result.source}`, 'ok');
+}
+
+// ── START ─────────────────────────────────────────────────────────────────────
+function startAnalysis() {
+  if (!S.hasAudio) return;
+
+  if (!S.audioCtx) {
+    S.audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+    S.analyser = S.audioCtx.createAnalyser();
+    S.analyser.fftSize = 2048;
+    S.analyser.smoothingTimeConstant = 0.8;
+    S.source = S.audioCtx.createMediaElementSource($('audioEl'));
+    S.source.connect(S.analyser);
+    S.analyser.connect(S.audioCtx.destination);
+    log('AudioContext created.','ok');
+  }
+
+  S.audioCtx.resume().then(() => {
+    log(`AudioCtx running (state: ${S.audioCtx.state})`, 'ok');
+    $('audioEl').play().catch(e => log(`Play: ${e.message}`,'err'));
+    S.running = true;
+    $('startBtn').disabled = true;
+    $('stopBtn').disabled  = false;
+    $('vizIdle').style.display = 'none';
+    log('Analysis running…','ok');
+    loop();
+  });
+}
+
+// ── ANALYSIS LOOP ─────────────────────────────────────────────────────────────
+let lastSendTs = 0;
+
+// Shared state
+let blueEnv      = 0;
+let blueWobble   = 0;   // for dubstep wobble LFO
+let greenDecay   = 0;
+let lastGreenLvl = 0;
+let greenCool    = 0;
+let purpleAccum  = 0;
+let purpleFlash  = 0;
+let prevTreb     = 0;
+let smoothOverall = 1;
+
+function loop() {
+  if (!S.running) return;
+  S.rafId = requestAnimationFrame(ts => {
+    loop();
+    const N    = S.analyser.frequencyBinCount;
+    const freq = new Uint8Array(N);
+    S.analyser.getByteFrequencyData(freq);
+
+    const hzBin  = (S.audioCtx.sampleRate / 2) / N;
+    const subEnd  = Math.floor(80    / hzBin);
+    const bassEnd = Math.floor(250   / hzBin);
+    const midLo   = Math.floor(250   / hzBin);
+    const midHi   = Math.floor(5000  / hzBin);
+    const hiLo    = Math.floor(5000  / hzBin);
+    const hiEnd   = Math.floor(16000 / hzBin);
+    const trebLo  = Math.floor(4000  / hzBin);
+
+    const sub     = avg(freq, 1,      subEnd);
+    const bass    = avg(freq, subEnd, bassEnd);
+    const mid     = avg(freq, midLo,  midHi);
+    const hi      = avg(freq, hiLo,   hiEnd);
+    const treb    = avg(freq, trebLo, hiEnd);
+    const overall = avg(freq, 1,      N - 1);
+
+    const p = getProfile(); // current subgenre profile
+    smoothOverall = smoothOverall * 0.996 + overall * 0.004;
+
+    // Debug: log raw frequency values every 5 seconds
+    if (++debugThrottle % 300 === 0) {
+      log(`RAW sub:${sub.toFixed(1)} bass:${bass.toFixed(1)} mid:${mid.toFixed(1)} hi:${hi.toFixed(1)} overall:${overall.toFixed(1)}`, 'info');
+    }
+
+    // ── RED — kick / bass drum ────────────────────────────────────────────────
+    // Always a strobe — but cooldown varies per genre (DnB = very fast, Dubstep = slow half-time)
+    const beat = detectKick(sub + bass * 0.5, p.redCool);
+    const RED  = beat > 0 ? 255 : 0;
+
+    // ── BLUE — melody / synths (mode varies per subgenre) ─────────────────────
+    let BLUE = 0;
+    const melodyRaw = mid * p.blueGain;
+    const kickDuck  = beat > 0 ? 0.25 : 1.0;
+
+    if (p.blueMode === 'glow') {
+      // Smooth envelope — lush pads and leads (House, Trance, Melodic Techno)
+      blueEnv += (clamp(melodyRaw * 2.2) * kickDuck - blueEnv) * 0.10;
+      BLUE = clamp(blueEnv);
+
+    } else if (p.blueMode === 'stab') {
+      // Percussive stab — fires on mid-range transients (Tech House, Electro, Hardstyle)
+      const stabDelta = melodyRaw - blueEnv;
+      blueEnv = blueEnv * 0.82 + melodyRaw * 0.18;
+      BLUE = stabDelta > 10 ? clamp(stabDelta * 4) : clamp(blueEnv * kickDuck * 1.5);
+
+    } else if (p.blueMode === 'wobble') {
+      // Dubstep/Psytrance wobble — slow LFO riding the bass mid band
+      // LFO speed: dubstep ~1Hz, psytrance ~3Hz
+      const lfoRate = currentSubgenre.includes('psy') ? 3.5 : 1.2;
+      const t = performance.now() / 1000;
+      const lfo = (Math.sin(t * Math.PI * 2 * lfoRate) + 1) / 2; // 0–1
+      blueEnv += (clamp(melodyRaw * 2.5) - blueEnv) * 0.15;
+      BLUE = clamp(blueEnv * lfo * kickDuck);
+    }
+
+    // ── GREEN — hi-hats / percussion (mode varies per subgenre) ───────────────
+    let GREEN = 0;
+    const hiRaw = hi * p.greenGain;
+
+    if (p.greenMode === 'flicker') {
+      // Rapid transient detection — each hi-hat fires a flash (House, Techno, DnB, Trap)
+      const hiDelta = hiRaw - lastGreenLvl;
+      lastGreenLvl = lastGreenLvl * 0.78 + hiRaw * 0.22;
+      if (greenCool > 0) {
+        greenCool--;
+        greenDecay = Math.max(0, greenDecay - (currentSubgenre.includes('drum') ? 40 : 22));
+      } else if (hiDelta > 7) {
+        greenDecay = Math.min(hiDelta * 5, 255);
+        greenCool  = currentSubgenre.includes('drum') ? 1 : 3; // DnB = ultra-fast
+      } else {
+        greenDecay = Math.max(0, greenDecay - 16);
+      }
+      GREEN = clamp(greenDecay);
+
+    } else if (p.greenMode === 'slam') {
+      // Heavy clap/snare on beats 2 & 4 — fires a bright slam then decays (Electro, Dubstep, Hardstyle)
+      const slamDelta = hiRaw - lastGreenLvl;
+      lastGreenLvl = lastGreenLvl * 0.85 + hiRaw * 0.15;
+      if (greenCool > 0) {
+        greenCool--;
+        greenDecay = Math.max(0, greenDecay - 30);
+      } else if (slamDelta > 12) {
+        greenDecay = Math.min(slamDelta * 7, 255); // harder hit = brighter flash
+        greenCool  = 8; // longer cooldown = only big hits register
+      } else {
+        greenDecay = Math.max(0, greenDecay - 12);
+      }
+      GREEN = clamp(greenDecay);
+
+    } else if (p.greenMode === 'off') {
+      GREEN = 0;
+    }
+
+    // ── PURPLE — build & drop (mode varies per subgenre) ──────────────────────
+    let purpleBright = 0;
+    const trebSlope = treb - prevTreb;
+    prevTreb = treb;
+
+    if (p.purpleMode === 'riser') {
+      // Classic riser: charges on rising treble, explodes at drop
+      const isRising = trebSlope > 0.25 && treb > 6;
+      const isDrop   = beat > 0 && overall > smoothOverall * 1.5 && purpleAccum > 40;
+      if (isDrop) { purpleFlash = 255; purpleAccum = 0; }
+      purpleFlash = Math.max(0, purpleFlash - 10);
+      if (isRising) {
+        purpleAccum = Math.min(purpleAccum + treb * p.purpleGain * 0.22, 255);
+      } else {
+        purpleAccum *= 0.980;
+        if (purpleAccum < 2) purpleAccum = 0;
+      }
+      purpleBright = clamp(Math.max(purpleAccum, purpleFlash));
+
+    } else if (p.purpleMode === 'always') {
+      // Melodic Techno / Psytrance — always some purple tension, swells with overall energy
+      const base = Math.pow(Math.min(smoothOverall / 80, 1), 1.3) * 180 * p.purpleGain;
+      purpleAccum += (base - purpleAccum) * 0.015;
+      purpleBright = clamp(purpleAccum);
+
+    } else if (p.purpleMode === 'off') {
+      purpleBright = 0;
+    }
+
+    const RR = clamp(purpleBright * 0.72);
+    const RB = clamp(purpleBright);
+
+    updateUI(RED, BLUE, GREEN, purpleBright);
+    drawViz(freq, N, subEnd, bassEnd, midHi);
+    if (ts - lastSendTs > 16) { sendLEDs(RED, BLUE, GREEN, RR, RB); lastSendTs = ts; }
+  });
+}
+
+// ── HELPERS ───────────────────────────────────────────────────────────────────
+function avg(freq, start, end) {
+  let s = 0, n = 0;
+  for (let i = start; i < end && i < freq.length; i++) { s += freq[i]; n++; }
+  return n ? s / n : 0;
+}
+
+const clamp = v => Math.max(0, Math.min(255, Math.round(v)));
+
+function detectKick(energy, cooldown) {
+  const delta = energy - S.lastBassEnergy;
+  S.lastBassEnergy = S.lastBassEnergy * 0.87 + energy * 0.13;
+  if (S.beatCooldown > 0) { S.beatCooldown--; return 0; }
+  if (delta > 28 / (cooldown || 4)) { S.beatCooldown = cooldown || 4; return Math.min(delta * 6, 255); }
+  return 0;
+}
+
+// ── UPDATE UI ─────────────────────────────────────────────────────────────────
+function updateUI(red, blue, green, purple) {
+  setOrb('orbRed',    '#ff2020', red);
+  setOrb('orbBlue',   '#1a8fff', blue);
+  setOrb('orbGreen',  '#00ff6a', green);
+  setOrb('orbPurple', '#cc44ff', purple);
+
+  // Card glow effect
+  $('cardRed').className    = 'legend-card' + (red>30    ? ' active-red'    : '');
+  $('cardBlue').className   = 'legend-card' + (blue>30   ? ' active-blue'   : '');
+  $('cardGreen').className  = 'legend-card' + (green>30  ? ' active-green'  : '');
+  $('cardPurple').className = 'legend-card' + (purple>30 ? ' active-purple' : '');
+
+  setMeter('mRed',    'nRed',    red);
+  setMeter('mBlue',   'nBlue',   blue);
+  setMeter('mGreen',  'nGreen',  green);
+  setMeter('mPurple', 'nPurple', purple);
+}
+
+function setOrb(id, color, brightness) {
+  const el=$(id), f=brightness/255;
+  if (f<0.02) { el.style.background='#0a0a0a'; el.style.boxShadow='none'; }
+  else { el.style.background=color; el.style.boxShadow=`0 0 ${6+f*30}px ${color}, 0 0 ${2+f*10}px ${color}`; }
+}
+
+function setMeter(barId, numId, val) {
+  $(barId).style.width=`${(val/255)*100}%`; $(numId).textContent=val;
+}
+
+// ── CANVAS VISUALIZER ─────────────────────────────────────────────────────────
+const canvas=$('vizCanvas'), ctx=canvas.getContext('2d');
+function resizeCanvas() { canvas.width=canvas.parentElement.clientWidth; canvas.height=canvas.parentElement.clientHeight; }
+resizeCanvas(); window.addEventListener('resize',resizeCanvas);
+
+function drawViz(freq, N, subEnd, bassEnd, midEnd) {
+  const W=canvas.width, H=canvas.height;
+  ctx.fillStyle='rgba(0,0,0,0.35)'; ctx.fillRect(0,0,W,H);
+  const bars=Math.min(N,320), bw=W/bars;
+  for (let i=0; i<bars; i++) {
+    const v=freq[i]/255, bh=v*H*0.9;
+    let col;
+    if      (i<=subEnd)  col=`rgba(255,32,32,${0.5+v*0.5})`;
+    else if (i<=bassEnd) col=`rgba(26,143,255,${0.5+v*0.5})`;
+    else if (i<=midEnd)  col=`rgba(0,255,106,${0.4+v*0.6})`;
+    else                 col=`rgba(204,68,255,${0.3+v*0.5})`;
+    ctx.fillStyle=col; ctx.fillRect(i*bw,H-bh,bw-1,bh);
+    ctx.globalAlpha=0.1; ctx.fillRect(i*bw,H,bw-1,bh*0.15); ctx.globalAlpha=1;
+  }
+}
+
+// ── STOP ─────────────────────────────────────────────────────────────────────
+function stopAnalysis() {
+  S.running = false;
+  cancelAnimationFrame(S.rafId);
+  $('audioEl').pause();
+  // Suspend the AudioContext so it can be cleanly resumed on next Start
+  if (S.audioCtx && S.audioCtx.state === 'running') {
+    S.audioCtx.suspend();
+  }
+  sendLEDs(0,0,0,0,0); updateUI(0,0,0,0);
+  // Reset all effect state
+  purpleAccum=0; purpleFlash=0; prevTreb=0; smoothOverall=1;
+  blueEnv=0; blueWobble=0; greenDecay=0; lastGreenLvl=0; greenCool=0;
+  S.lastBassEnergy=0; S.beatCooldown=0;
+  $('startBtn').disabled = false;
+  $('stopBtn').disabled  = true;
+  $('vizIdle').style.display = 'flex';
+  log('Stopped. All LEDs off.','warn');
+}
+
+// ── LED TEST ──────────────────────────────────────────────────────────────────
+async function testAllLEDs() {
+  if (!S.writer) { log('No Arduino connected — connect first.','err'); return; }
+  log('Testing LEDs…','info');
+  const steps = [
+    [255,0,0,0,0],      // Red only
+    [0,255,0,0,0],      // Blue only
+    [0,0,255,0,0],      // Green only
+    [0,0,0,183,255],    // Purple only
+    [255,255,255,183,255], // All on
+    [0,0,0,0,0],        // All off
+  ];
+  for (const [r,bl,g,rr,rb] of steps) {
+    updateUI(r,bl,g,Math.max(rr,rb));
+    await sendLEDs(r,bl,g,rr,rb);
+    await new Promise(res=>setTimeout(res,500));
+  }
+  log('Test done — if no lights: check wiring & Arduino sketch.','warn');
+}
+
+// ── INIT ─────────────────────────────────────────────────────────────────────
+log('LEDBeats ready.','ok');
+log('Connect Arduino → load EDM folder → Start.','info');
+if (!('serial' in navigator)) { log('⚠ Web Serial not supported. Use Chrome/Edge.','err'); $('connectBtn').disabled=true; }
+</script>
+</body>
+</html>
